@@ -154,8 +154,9 @@ doit s'afficher. Vous pouvez alors :
 3. Laisser le service de monitoring détecter les changements et convertir automatiquement
    les nouveaux documents (selon `SYNC_INTERVAL_MINUTES`).
 
-Formats pris en charge : **DOCX / DOC**, **PDF** et **Google Docs** (exportés puis convertis
-en Markdown).
+Formats pris en charge : **DOCX**, **PDF** et **Google Docs** (exportés puis convertis
+en Markdown). Les anciens fichiers Word (`.doc`) ne sont pas pris en charge : ouvrez-les
+dans Word ou Google Docs et enregistrez-les en `.docx`.
 
 ---
 

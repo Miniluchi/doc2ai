@@ -12,6 +12,7 @@ import logger from '../config/logger.js';
 import { validateDestinationPath } from '../utils/configParser.js';
 import type { Source, ParsedSource, SourceConfig, FileInfo } from '../types/domain.js';
 import type DriveConnector from '../integrations/base/driveConnector.js';
+import { ConverterFactory } from '../converters/converterFactory.js';
 
 const db = getDb();
 
@@ -77,7 +78,10 @@ function sanitizeConfig(input: SourceConfig): SourceConfig {
   return {
     sourcePath: input.sourcePath ?? 'root',
     destination,
-    filters: input.filters ?? { extensions: ['.docx', '.pdf', '.doc'], excludePatterns: [] },
+    filters: input.filters ?? {
+      extensions: ConverterFactory.getSupportedExtensions(),
+      excludePatterns: [],
+    },
     credentials: null,
   };
 }

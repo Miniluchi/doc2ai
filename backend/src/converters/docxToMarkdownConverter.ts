@@ -47,7 +47,7 @@ class DocxToMarkdownConverter extends BaseConverter {
   constructor() {
     super();
     this.name = 'DOCX to Markdown Converter';
-    this.supportedExtensions = ['.docx', '.doc'];
+    this.supportedExtensions = ['.docx'];
   }
 
   override async convert(inputPath: string, outputPath: string): Promise<ConversionResult> {

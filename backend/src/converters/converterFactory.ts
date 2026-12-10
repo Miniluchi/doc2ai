@@ -10,9 +10,10 @@ class ConverterFactory {
 
     const normalizedExt = fileExtension.toLowerCase();
 
+    // Legacy binary .doc files are not supported: mammoth only reads the Office Open
+    // XML format (.docx), and would fail on them.
     switch (normalizedExt) {
       case '.docx':
-      case '.doc':
         return new DocxToMarkdownConverter();
 
       case '.pdf':
@@ -20,13 +21,13 @@ class ConverterFactory {
 
       default:
         throw new Error(
-          `Unsupported file format: ${fileExtension}. Supported formats: .docx, .doc, .pdf`,
+          `Unsupported file format: ${fileExtension}. Supported formats: .docx, .pdf`,
         );
     }
   }
 
   static getSupportedExtensions(): string[] {
-    return ['.docx', '.doc', '.pdf'];
+    return ['.docx', '.pdf'];
   }
 
   static isExtensionSupported(fileExtension: string): boolean {
@@ -40,13 +41,6 @@ class ConverterFactory {
         description: 'Converts Microsoft Word documents to Markdown',
         library: 'mammoth.js',
         features: ['Text extraction', 'Basic formatting', 'Images', 'Tables'],
-      },
-      '.doc': {
-        name: 'DOC to Markdown',
-        description: 'Converts legacy Word documents to Markdown',
-        library: 'mammoth.js',
-        features: ['Text extraction', 'Basic formatting'],
-        note: 'Limited support compared to DOCX',
       },
       '.pdf': {
         name: 'PDF to Markdown',

@@ -8,8 +8,9 @@ describe('ConverterFactory.getConverter', () => {
     expect(ConverterFactory.getConverter('.docx')).toBeInstanceOf(DocxToMarkdownConverter);
   });
 
-  it('returns a DOCX converter for .doc', () => {
-    expect(ConverterFactory.getConverter('.doc')).toBeInstanceOf(DocxToMarkdownConverter);
+  it('rejects legacy .doc files, which mammoth cannot read', () => {
+    expect(() => ConverterFactory.getConverter('.doc')).toThrow('Unsupported file format');
+    expect(ConverterFactory.isExtensionSupported('.doc')).toBe(false);
   });
 
   it('returns a PDF converter for .pdf', () => {
@@ -32,7 +33,7 @@ describe('ConverterFactory.getConverter', () => {
 
 describe('ConverterFactory.getSupportedExtensions / isExtensionSupported', () => {
   it('lists the supported extensions', () => {
-    expect(ConverterFactory.getSupportedExtensions()).toEqual(['.docx', '.doc', '.pdf']);
+    expect(ConverterFactory.getSupportedExtensions()).toEqual(['.docx', '.pdf']);
   });
 
   it('confirms supported extensions case-insensitively', () => {
@@ -87,7 +88,7 @@ describe('ConverterFactory.validateFile', () => {
 describe('ConverterFactory.getConverterInfo', () => {
   it('returns metadata for every supported extension', () => {
     const info = ConverterFactory.getConverterInfo();
-    expect(Object.keys(info).sort()).toEqual(['.doc', '.docx', '.pdf']);
+    expect(Object.keys(info).sort()).toEqual(['.docx', '.pdf']);
     expect(info['.pdf']?.['library']).toBe('pdf-parse');
   });
 });

@@ -13,6 +13,7 @@ import config from '../config/env.js';
 import logger from '../config/logger.js';
 import type { Source, SourceConfig, SyncLog, FileInfo } from '../types/domain.js';
 import type DriveConnector from '../integrations/base/driveConnector.js';
+import { ConverterFactory } from '../converters/converterFactory.js';
 
 const db = getDb();
 
@@ -218,9 +219,15 @@ class MonitoringService {
       const files = await connector.listFiles(sourcePath);
 
       const filters = parsedConfig.filters;
-      const supportedExtensions = Array.isArray(filters?.extensions)
-        ? filters.extensions
-        : ['.docx', '.pdf', '.doc'];
+      // Only the formats a converter exists for: a filter saved with an extension that is
+      // not supported (.doc, .txt in older versions) must not queue jobs bound to fail.
+      const supportedExtensions = (
+        Array.isArray(filters?.extensions)
+          ? filters.extensions
+          : ConverterFactory.getSupportedExtensions()
+      )
+        .map((ext) => (ext.startsWith('.') ? ext : `.${ext}`))
+        .filter((ext) => ConverterFactory.isExtensionSupported(ext));
       const excludePatterns = Array.isArray(filters?.excludePatterns)
         ? filters.excludePatterns
         : [];
