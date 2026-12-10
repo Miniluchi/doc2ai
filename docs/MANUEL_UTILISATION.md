@@ -7,19 +7,25 @@ Ouvrez l'application dans votre navigateur : **http://localhost:5173**
 
 ---
 
-## 1. Connecter votre compte Google
+## 1. Se connecter
 
-La connexion Google se fait au moment où vous créez votre première source.
+Doc2AI n'a qu'un utilisateur : vous, avec le compte Google déclaré lors de l'installation
+(`OWNER_EMAIL`). Tant que vous n'êtes pas connecté, seul l'écran de connexion s'affiche.
 
-1. Cliquez sur **Add source** (bouton en haut à droite du tableau de bord).
-2. Dans la fenêtre qui s'ouvre, choisissez **Google Drive** comme plateforme
-3. Une étape **Connect to Google Drive** apparaît : cliquez sur **Sign in with Google**.
-4. Une fenêtre Google s'ouvre. Choisissez votre compte et autorisez l'accès.
-5. La fenêtre se referme automatiquement. Votre nom, votre e-mail et votre photo s'affichent alors sur fond vert : vous êtes connecté.
+1. Cliquez sur **Sign in with Google**.
+2. Google vous demande de choisir un compte : prenez **celui de l'installation**. Un autre
+   compte est refusé avec le message « This Google account is not the owner of this
+   Doc2AI instance ».
+3. Autorisez Doc2AI à **consulter** vos fichiers Google Drive. L'accès est en lecture
+   seule : Doc2AI ne modifie ni ne supprime rien dans votre Drive.
+4. Vous revenez sur le tableau de bord. Votre adresse s'affiche en haut à droite.
 
-**Durée de la session.** La connexion reste valable **24 heures**. Passé ce délai, un
-message vous indique « Your Google session has expired, please reconnect » : il suffit de
-recliquer sur **Sign in with Google** pour repartir.
+**Durée de la session.** La connexion reste valable **24 heures**. Passé ce délai, l'écran
+de connexion réapparaît avec le message « Your session has expired » : reconnectez-vous
+de la même façon. La surveillance de vos dossiers, elle, continue pendant ce temps.
+
+**Se déconnecter.** Bouton **Sign out**, en haut à droite. La session est fermée
+immédiatement, y compris côté serveur.
 
 ---
 
@@ -29,7 +35,8 @@ Une « source » équivaut a un dossier Google Drive a surveiller.
 
 **Étape 1 — Informations de base.** Plateforme (**Google Drive**) et **nom** de la source.
 
-**Étape 2 — Connexion.** Connectez votre compte Google si ce n'est pas déjà fait.
+**Étape 2 — Connexion.** Rien à faire : la source utilise le compte Google avec lequel vous
+êtes connecté, rappelé dans l'encadré vert « Connected as ».
 
 **Étape 3 — Configuration du dossier.**
 

@@ -134,15 +134,15 @@ Configuration is centralized in `.env` at project root:
 # Ports
 BACKEND_PORT=3000
 FRONTEND_PORT=5173
-REDIS_PORT=6379
 
 # Database (local dev — Docker containers use file:/app/data/dev.db)
 DATABASE_URL="file:./dev.db"
 
 # Security
-JWT_SECRET="your-jwt-secret"
+OWNER_EMAIL="you@gmail.com"
+# The only Google account allowed to sign in (single-user instance)
 ENCRYPTION_KEY="your-32-char-key"
-# For encrypting OAuth credentials
+# For encrypting OAuth credentials (openssl rand -hex 16)
 
 # Microsoft Graph API
 MICROSOFT_CLIENT_ID="..."
@@ -220,12 +220,22 @@ EXPORT_PATH="./exports"
 - Cleans up temporary files after conversion
 - Supports progress tracking for large files
 
-### OAuth Security
+### Security model
 
-- Credentials encrypted in database using `ENCRYPTION_KEY`
-- JWT tokens for API authentication
-- Rate limiting on API endpoints
-- CORS configured for frontend origin only
+Full description: `docs/SECURITE.md`. The rules that code changes must keep true:
+
+- **Deny by default**: every `/api` route requires a session, except the four in
+  `PUBLIC_ROUTES` (`routes/index.ts`). `routes/access.test.ts` fails if a route is
+  reachable without a session and missing from that list.
+- **Sessions**: opaque token in an `HttpOnly`, `SameSite=Strict` cookie; only its SHA-256 is
+  stored (`sessions` table). Only the `OWNER_EMAIL` account can sign in.
+- **Ownership**: sources carry `ownerId`; controllers scope every query with
+  `services/ownership.ts`. Another account's source answers 404.
+- **Google tokens never reach the browser**: stored once, encrypted, in `accounts`;
+  sources borrow them through `resolveConnectorConfig`. Never put a secret in a `VITE_*` variable.
+- **CSRF**: `verifyOrigin` refuses state-changing requests from a foreign `Origin`.
+- **Logs**: never log cookies or tokens; `config/logger.ts` redacts them.
+- **Network**: ports published on `127.0.0.1` only; Redis not published.
 
 ## Development Notes
 
@@ -258,7 +268,7 @@ EXPORT_PATH="./exports"
 - **Frontend**: http://localhost:5173
 - **Backend API**: http://localhost:3000/api
 - **Drizzle Studio**: Accessible via `bun run db:studio` in backend/
-- **Redis**: localhost:6379 (if direct access needed)
+- **Redis**: not published; `docker compose exec redis redis-cli` if direct access is needed
 
 ### Debugging
 

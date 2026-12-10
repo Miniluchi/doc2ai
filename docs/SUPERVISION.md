@@ -201,6 +201,12 @@ d'attendre le simple démarrage du conteneur voisin.
 Cette séparation évite un accès disque toutes les 30 secondes pour le seul besoin
 du `healthcheck` Docker, tout en offrant au superviseur une vue approfondie.
 
+Depuis la 0.2.0, l'API exige une session, sauf pour quelques routes publiques dont
+ces deux endpoints : Uptime Kuma n'a pas de session. Sans session,
+`/api/monitoring/health` ne renvoie que le **verdict** (`data.status`) et le code HTTP,
+ce qui suffit aux deux moniteurs décrits plus bas. Le détail des sondes, qui nomme des
+chemins locaux, est réservé au propriétaire connecté (voir [SECURITE.md](SECURITE.md)).
+
 ---
 
 ## 4. Seuils et critères de qualité

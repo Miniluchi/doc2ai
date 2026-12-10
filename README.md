@@ -20,9 +20,10 @@ Open `.env` and fill in your credentials:
 
 - **Google Drive** &mdash; `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (create them in the [Google Cloud Console](https://console.cloud.google.com/apis/credentials))
 - **SharePoint / OneDrive** &mdash; `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, and `MICROSOFT_TENANT_ID` (register an app in the [Azure portal](https://portal.azure.com/#blade/Microsoft_AAD_RegisteredApps/ApplicationsListBlade)) &mdash; *not operational in v0.1.0, can be left blank*
-- **Security** &mdash; generate random values for `JWT_SECRET` and `ENCRYPTION_KEY`:
+- **Owner** &mdash; `OWNER_EMAIL`: the Google account allowed to sign in. Doc2AI is single-user: each developer runs their own instance.
+- **Security** &mdash; generate the 32-character `ENCRYPTION_KEY`:
   ```bash
-  openssl rand -base64 32
+  openssl rand -hex 16
   ```
 
 ### 2. Start the application
@@ -39,7 +40,7 @@ Go to **http://localhost:5173** in your browser.
 
 From there you can:
 
-1. Connect a Google Drive account via OAuth (SharePoint / OneDrive coming in a later release)
+1. Sign in with the Google account set in `OWNER_EMAIL` (SharePoint / OneDrive coming in a later release)
 2. Choose which folders to monitor and where to export the Markdown files
 3. Let the monitoring service automatically detect changes and convert new documents
 
@@ -52,6 +53,8 @@ From there you can:
 | `docker compose down` | Stop all services |
 | `docker compose logs -f` | Follow live logs |
 | `docker compose logs -f backend` | Follow backend logs only |
+
+The app answers on this machine only: both ports are published on `127.0.0.1`. See [docs/SECURITE.md](docs/SECURITE.md) for the security model.
 
 ## Supported formats
 

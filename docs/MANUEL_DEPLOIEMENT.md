@@ -1,11 +1,16 @@
-# Manuel de déploiement — Doc2AI v0.1.0
+# Manuel de déploiement — Doc2AI v0.2.0
 
 Ce manuel décrit l'installation et le déploiement de **Doc2AI**, il s'adresse à un utilisateur technique dont le **seul prérequis est Docker**. Aucune
 connaissance de la stack n'est nécessaire.
 
-> **Périmètre de la v0.1.0** — Seul **Google Drive** est opérationnel. Le support
-> SharePoint / OneDrive (Microsoft) est présent dans la configuration mais **désactivé
-> et non fonctionnel** dans cette version. Ce manuel ne documente donc que Google Drive.
+> **Périmètre** — Seul **Google Drive** est opérationnel. Le support SharePoint /
+> OneDrive (Microsoft) est présent dans la configuration mais **désactivé et non
+> fonctionnel**. Ce manuel ne documente donc que Google Drive.
+
+> **Une instance, un utilisateur** — Doc2AI s'installe sur le poste du développeur qui
+> l'utilise, et seul son compte Google peut s'y connecter (`OWNER_EMAIL`). Un collègue
+> qui veut convertir sa documentation installe sa propre instance. Le modèle de sécurité
+> est détaillé dans [SECURITE.md](SECURITE.md).
 
 ---
 
@@ -21,13 +26,16 @@ connaissance de la stack n'est nécessaire.
 
 ### Ports réseau
 
-Les ports suivants doivent être **libres** sur la machine hôte (ils sont configurables):
+Les ports suivants doivent être **libres** sur la machine hôte (ils sont configurables) :
 
 | Port | Service |
 |---|---|
 | `5173` | Frontend (interface web) |
-| `3000` | Backend (API) |
-| `6379` | Redis |
+| `3000` | Backend (API), utilisé par Google pour le retour de connexion |
+
+Les deux ports sont publiés **sur `127.0.0.1` uniquement** : Doc2AI répond sur la machine
+qui l'héberge, et pas aux autres postes du réseau local. Redis n'est pas publié du tout ;
+seul le backend lui parle, sur le réseau interne de Docker.
 
 ---
 
@@ -43,10 +51,9 @@ cp .env.example .env
 |---|---|---|
 | `BACKEND_PORT` | Port hôte de l'API (toujours 3000 en interne) | Défaut `3000`, à changer si occupé |
 | `FRONTEND_PORT` | Port hôte de l'interface web | Défaut `5173` |
-| `REDIS_PORT` | Port hôte de Redis | Défaut `6379` |
 | `DATABASE_URL` | Base SQLite | Laisser par défaut |
-| `JWT_SECRET` | Clé de signature des jetons d'API | **Générer** (voir ci-dessous) |
-| `ENCRYPTION_KEY` | Clé de chiffrement des identifiants OAuth en base | **Générer** (voir ci-dessous) |
+| `OWNER_EMAIL` | Adresse du compte Google **seul autorisé** à se connecter | **Obligatoire** : votre adresse Gmail |
+| `ENCRYPTION_KEY` | Clé de chiffrement des jetons Google en base (32 caractères) | **Générer** (voir ci-dessous) |
 | `NODE_ENV` | Mode d'exécution (Docker force `production`) | Laisser par défaut |
 | `LOG_LEVEL` | Verbosité des journaux (`info`/`debug`/`warn`/`error`) | Défaut `info` |
 | `SYNC_INTERVAL_MINUTES` | Intervalle de vérification des sources, en minutes | Défaut `15` |
@@ -59,14 +66,17 @@ cp .env.example .env
 | `REDIS_URL` | Connexion Redis (`redis` = nom du service Docker) | Laisser par défaut |
 | `EXPORT_PATH` | Dossier racine hôte où écrire les Markdown (monté en volume) | Voir ci-dessous |
 
-### Générer les secrets
+### Générer la clé de chiffrement
 
-`JWT_SECRET` et `ENCRYPTION_KEY` reçoivent chacun une valeur aléatoire **distincte**. Lancez
-la commande deux fois et collez chaque résultat entre guillemets :
+`ENCRYPTION_KEY` doit faire **exactement 32 caractères**. La commande suivante en produit
+une, aléatoire ; collez le résultat entre guillemets :
 
 ```bash
-openssl rand -base64 32
+openssl rand -hex 16
 ```
+
+> Conservez cette clé avec votre `.env` : sans elle, les jetons Google stockés en base
+> ne peuvent plus être déchiffrés, et il faut se reconnecter.
 
 ### Obtenir les identifiants OAuth Google
 
@@ -74,7 +84,7 @@ openssl rand -base64 32
 2. **API et services → Bibliothèque** : activez **Google Drive API**.
 3. **API et services → Écran de consentement OAuth** : configurez l'écran (type « Externe »).
 4. Toujours dans **Écran de consentement OAuth**, section **Utilisateurs de test** :
-   ajoutez le compte Google que vous utiliserez dans Doc2AI. **Cette étape est
+   ajoutez le compte Google que vous utiliserez dans Doc2AI (le même que `OWNER_EMAIL`). **Cette étape est
    indispensable** : l'application OAuth créée reste en mode « Test », et Google refuse
    la connexion (« Accès bloqué », erreur `access_denied`) à tout compte non déclaré ici.
 5. **API et services → Identifiants → Créer des identifiants → ID client OAuth**, type
@@ -131,12 +141,15 @@ Les trois services (`backend`, `frontend`, `redis`) doivent être à l'état `ru
 curl http://localhost:3000/api/health
 ```
 
+Toute autre route de l'API répond `401` tant que vous n'êtes pas connecté : c'est le
+comportement attendu.
+
 ### c) Interface web
 
-Ouvrez **<http://localhost:5173>** dans un navigateur. L'interface Doc2AI doit s'afficher.
-Vous pouvez alors :
+Ouvrez **<http://localhost:5173>** dans un navigateur. L'écran de connexion de Doc2AI
+doit s'afficher. Vous pouvez alors :
 
-1. Connecter un compte **Google Drive** via OAuth.
+1. Vous connecter avec le compte Google déclaré dans `OWNER_EMAIL`.
 2. Choisir les dossiers à surveiller et la destination d'export des fichiers Markdown.
 3. Laisser le service de monitoring détecter les changements et convertir automatiquement
    les nouveaux documents (selon `SYNC_INTERVAL_MINUTES`).
@@ -149,15 +162,15 @@ en Markdown).
 ## 5. Problèmes courants et solutions
 
 **« port is already allocated » / « address already in use » au démarrage**
-Un des ports (5173, 3000 ou 6379) est déjà utilisé. Modifiez `FRONTEND_PORT`, `BACKEND_PORT`
-ou `REDIS_PORT` dans `.env`, puis relancez `docker compose up -d`. Si vous changez le port
-backend, mettez aussi à jour `GOOGLE_REDIRECT_URI` (et l'URI déclarée côté Google).
+Un des ports (5173 ou 3000) est déjà utilisé. Modifiez `FRONTEND_PORT` ou `BACKEND_PORT`
+dans `.env`, puis relancez `docker compose up -d`. Si vous changez le port backend, mettez
+aussi à jour `GOOGLE_REDIRECT_URI` (et l'URI déclarée côté Google). Si vous changez le
+port frontend, mettez à jour `CORS_ORIGIN` (`http://localhost:<port>`).
 
 **La connexion Google échoue avec « redirect_uri_mismatch »**
 L'URI de redirection déclarée dans la Google Cloud Console ne correspond pas exactement à
 `GOOGLE_REDIRECT_URI`. Vérifiez qu'elles sont identiques au caractère près (protocole, port,
-chemin `/api/auth/google/callback`). Toute modification du `.env` nécessite un
-`docker compose up -d --build`, car l'ID client Google est aussi injecté au build du frontend.
+chemin `/api/auth/google/callback`), puis relancez `docker compose up -d`.
 
 **La connexion Google échoue avec « Accès bloqué » (erreur 403 : access_denied)**
 Votre application OAuth est en mode « Test », le statut par défaut dans la Google Cloud
@@ -167,6 +180,16 @@ consentement OAuth → Utilisateurs de test**, puis relancez la connexion depuis
 Aucune reconstruction des conteneurs n'est nécessaire : cette configuration est entièrement
 côté Google.
 
+**« This Google account is not the owner of this Doc2AI instance »**
+Le compte choisi chez Google n'est pas celui de `OWNER_EMAIL`. Reconnectez-vous avec le
+bon compte, ou corrigez `OWNER_EMAIL` dans `.env` puis relancez `docker compose up -d`.
+C'est le comportement attendu pour tout autre compte : une instance n'a qu'un propriétaire.
+
+**Je veux ouvrir l'interface depuis une autre machine**
+Ce n'est pas prévu : les ports ne répondent que sur la machine hôte. Passez par un tunnel
+SSH depuis l'autre machine (`ssh -L 5173:localhost:5173 -L 3000:localhost:3000 utilisateur@poste`),
+puis ouvrez `http://localhost:5173`. Ne publiez pas les ports sur le réseau.
+
 **La page <http://localhost:5173> ne répond pas**
 Attendez ~30 s après le premier `up`. Sinon, consultez les journaux :
 ```bash
@@ -175,8 +198,10 @@ docker compose logs -f backend
 ```
 
 **Le backend redémarre en boucle**
-Vérifiez que `JWT_SECRET` et `ENCRYPTION_KEY` sont bien renseignés dans `.env` (valeurs non
-vides). Consultez `docker compose logs backend` pour le message d'erreur précis.
+Le backend refuse de démarrer si sa configuration est incomplète. Vérifiez dans `.env` :
+`OWNER_EMAIL` (une adresse e-mail), `ENCRYPTION_KEY` (exactement 32 caractères),
+`GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`. `docker compose logs backend` affiche la
+variable en cause.
 
 **Les fichiers convertis n'apparaissent pas sur l'hôte**
 Vérifiez que `EXPORT_PATH` pointe vers un dossier existant et accessible en écriture, et que
@@ -184,10 +209,12 @@ Docker Desktop est autorisé à partager ce dossier (Docker Desktop → Settings
 File sharing sur macOS/Windows). Le sous-dossier choisi dans l'UI est créé sous `EXPORT_PATH`.
 
 **J'ai modifié le `.env` mais rien ne change**
-Reconstruisez les images pour prendre en compte les variables injectées au build :
+Recréez les conteneurs pour qu'ils relisent le fichier :
 ```bash
-docker compose up -d --build
+docker compose up -d --force-recreate
 ```
+Seule exception, `EXPORT_PATH` : le chemin affiché dans l'interface est fixé à la
+construction du frontend. Après l'avoir modifié, reconstruisez : `docker compose up -d --build`.
 
 **Repartir de zéro (⚠️ efface les données)**
 Voir la section 7.

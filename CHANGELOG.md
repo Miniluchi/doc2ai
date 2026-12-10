@@ -5,6 +5,68 @@ Toutes les modifications notables de Doc2AI sont consignées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+Version de sécurité : l'API devient inaccessible sans authentification. **Changement
+non rétrocompatible** pour la configuration : voir la section « Passer de 0.1.x à
+0.2.0 » du [manuel de mise à jour](docs/MANUEL_MISE_A_JOUR.md). Modèle de sécurité
+complet : [docs/SECURITE.md](docs/SECURITE.md).
+
+### Sécurité
+
+- **L'API n'exigeait aucune authentification.** Le middleware `extractUserInfo` décodait
+  un jeton JWT s'il y en avait un, mais laissait passer toutes les requêtes, et aucun
+  jeton n'était jamais émis. Toutes les routes, y compris la création et la suppression
+  de sources, étaient accessibles à quiconque joignait le port de l'API. Remplacé par
+  une **session côté serveur** (cookie `HttpOnly`, `SameSite=Strict`, jeton de 256 bits
+  dont seule l'empreinte SHA-256 est stockée) et un **refus par défaut** : toute route
+  exige une session, sauf quatre routes publiques explicitement listées. Un test
+  parcourt toutes les routes du routeur et échoue si l'une d'elles répond sans session.
+- **Un seul compte autorisé par instance** (`OWNER_EMAIL`). Tout autre compte Google est
+  refusé à la connexion, sans qu'une session ne soit créée.
+- **Propriété des données** : chaque source est rattachée au compte qui l'a créée ; les
+  sources, tâches de conversion et journaux d'un autre compte répondent `404`.
+- **Les ports n'étaient pas limités à la machine hôte.** Le backend (3000), le frontend
+  (5173) et Redis (6379, sans mot de passe) étaient publiés sur toutes les interfaces,
+  donc joignables depuis le réseau local. Backend et frontend sont désormais publiés
+  sur `127.0.0.1`, Redis n'est plus publié.
+- **Le `client_secret` Google était inclus dans le JavaScript servi au navigateur**
+  (variables `VITE_DEFAULT_*` injectées au build). Supprimé : le frontend ne reçoit plus
+  aucun secret.
+- **Le jeton d'actualisation Google transitait par le navigateur** : dans l'URL de
+  retour (`/auth/callback?data=…`, conservée dans l'historique et les journaux nginx),
+  puis dans le `localStorage`. Il reste désormais côté serveur, chiffré, en un seul
+  exemplaire par compte ; les copies laissées dans le navigateur par les versions
+  précédentes sont effacées.
+- **Le flux OAuth n'avait pas de paramètre `state`** (CSRF de connexion). Le `state` est
+  maintenant lié au navigateur par un cookie et vérifié au retour.
+- **Protection CSRF** des requêtes qui modifient l'état : une origine autre que celle du
+  frontend est refusée (`403`), y compris un autre port de `localhost`.
+- **Des secrets apparaissaient dans les journaux** : le cookie de session de chaque
+  requête, et, à chaque échec d'appel à Google, le corps de la requête avec le
+  `client_secret` et le jeton d'actualisation. Ils sont désormais masqués.
+- **Accès Google réduit à la lecture seule** (`drive.readonly`) : Doc2AI ne fait que lire
+  le Drive.
+- **Validation côté serveur du dossier de destination** (`..`, chemin absolu), qui
+  n'était contrôlé que dans le formulaire.
+
+### Supprimé
+
+- `POST /api/conversions`, qui convertissait un fichier désigné par un chemin fourni par
+  le client, et `POST /api/sources/test-credentials`, qui acceptait des identifiants
+  arbitraires. Aucun des deux n'était utilisé par l'interface.
+- Dépendance `jsonwebtoken` et variable `JWT_SECRET`, sans objet avec les sessions.
+- Variable `REDIS_PORT`, Redis n'étant plus publié.
+
+### Modifié
+
+- Écran de connexion au lancement ; bouton de déconnexion dans l'en-tête.
+- `/api/monitoring/health` reste public pour Uptime Kuma, mais ne donne que le verdict
+  sans session ; le détail des sondes est réservé au propriétaire connecté.
+- La documentation indiquait `openssl rand -base64 32` pour `ENCRYPTION_KEY`, qui produit
+  44 caractères alors que le backend en exige exactement 32. Remplacé par
+  `openssl rand -hex 16`.
+
 ## [0.1.2] — 2026-08-05
 
 Version de maintenance : correction d'un bug d'export silencieux, mise en place de la

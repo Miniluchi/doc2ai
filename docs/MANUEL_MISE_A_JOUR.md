@@ -5,7 +5,7 @@ Ce manuel s'adresse à deux publics :
 - **[Partie A — Utilisateur](#partie-a--mettre-à-jour-son-installation)** : mettre à jour une installation existante.
 - **[Partie B — Mainteneur](#partie-b--publier-une-nouvelle-version)** : publier une nouvelle version.
 
-Document rédigé pour la version **v0.1.0**.
+Document à jour pour la version **v0.2.0**.
 
 ---
 
@@ -45,7 +45,39 @@ Si vous avez installé **via une archive**, téléchargez la nouvelle archive de
 des releases (<https://github.com/Miniluchi/doc2ai/releases>), extrayez-la, puis
 **recopiez votre `.env`** dans le nouveau dossier.
 
-### 3. Reconstruire et relancer
+### 3. Adapter la configuration, si la version l'exige
+
+Certaines versions ajoutent ou retirent des variables de `.env`. Consultez le
+[CHANGELOG](../CHANGELOG.md) de la version visée, puis la section correspondante
+ci-dessous.
+
+#### Passer de 0.1.x à 0.2.0
+
+La 0.2.0 introduit une authentification obligatoire. Trois changements dans `.env` :
+
+1. **Ajoutez** `OWNER_EMAIL`, l'adresse du compte Google avec lequel vous vous connectez
+   à Doc2AI. Sans elle, le backend refuse de démarrer.
+   ```env
+   OWNER_EMAIL="vous@gmail.com"
+   ```
+2. **Supprimez** `JWT_SECRET` (plus utilisé) et `REDIS_PORT` (Redis n'est plus publié).
+   Les laisser est sans effet.
+3. **Vérifiez** `ENCRYPTION_KEY` : **ne la changez pas**. Elle déchiffre les jetons déjà
+   stockés en base.
+
+Ce qui change à l'usage :
+
+- Au premier lancement, l'interface affiche un **écran de connexion**. Connectez-vous avec
+  le compte de `OWNER_EMAIL`.
+- À cette première connexion, vos **sources existantes vous sont rattachées
+  automatiquement**, et la copie du jeton Google que chacune conservait est supprimée :
+  elles utilisent désormais le jeton de votre compte, stocké une seule fois.
+- Les jetons Google que les versions précédentes gardaient dans le navigateur
+  (`localStorage`) sont effacés au premier chargement de l'interface.
+- L'API et l'interface ne répondent plus qu'**à la machine hôte** (`127.0.0.1`). Si vous
+  y accédiez depuis un autre poste, voir le manuel de déploiement (tunnel SSH).
+
+### 4. Reconstruire et relancer
 
 Depuis la racine du projet :
 
@@ -58,7 +90,7 @@ docker compose up -d
 La base de données est mise à niveau **automatiquement** au démarrage du backend : les
 migrations de schéma éventuelles sont appliquées toutes seules, vous n'avez rien à lancer.
 
-### 4. Vérifier après la mise à jour
+### 5. Vérifier après la mise à jour
 
 ```bash
 docker compose ps                     # les 3 services doivent être "Up"
@@ -72,7 +104,7 @@ toujours être là. Suivez les journaux en cas de doute :
 docker compose logs -f backend
 ```
 
-### 5. Revenir en arrière en cas d'échec
+### 6. Revenir en arrière en cas d'échec
 
 Si la nouvelle version pose problème, revenez au tag précédent et reconstruisez :
 
