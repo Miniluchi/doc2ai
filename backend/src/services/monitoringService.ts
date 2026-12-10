@@ -217,19 +217,13 @@ class MonitoringService {
       const sourcePath = parsedConfig.sourcePath ?? '/';
       const files = await connector.listFiles(sourcePath);
 
-      const rawExtensions = parsedConfig.filters?.extensions;
-      const supportedExtensions: string[] = Array.isArray(rawExtensions)
-        ? rawExtensions
-        : rawExtensions && typeof rawExtensions === 'object'
-          ? Object.values(rawExtensions as Record<string, string>)
-          : ['.docx', '.pdf', '.doc'];
-
-      const rawExclude = parsedConfig.filters?.excludePatterns;
-      const excludePatterns: string[] = Array.isArray(rawExclude)
-        ? rawExclude
-        : rawExclude && typeof rawExclude === 'object'
-          ? Object.values(rawExclude as Record<string, string>)
-          : [];
+      const filters = parsedConfig.filters;
+      const supportedExtensions = Array.isArray(filters?.extensions)
+        ? filters.extensions
+        : ['.docx', '.pdf', '.doc'];
+      const excludePatterns = Array.isArray(filters?.excludePatterns)
+        ? filters.excludePatterns
+        : [];
 
       const googleMimeToExt: Record<string, string> = {
         'application/vnd.google-apps.document': '.docx',

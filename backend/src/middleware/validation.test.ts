@@ -30,6 +30,25 @@ describe('sanitizeInput', () => {
     expect(req.body).toEqual({ age: 30, active: true, score: null });
   });
 
+  it('keeps arrays as arrays, sanitizing their items', () => {
+    const req = {
+      body: { filters: { extensions: [' .docx ', '<.pdf>'], excludePatterns: [] } },
+    } as Request;
+    sanitizeInput(req, {} as Response, () => undefined);
+    expect(req.body).toEqual({ filters: { extensions: ['.docx', '.pdf'], excludePatterns: [] } });
+    expect(
+      Array.isArray((req.body as { filters: { extensions: unknown } }).filters.extensions),
+    ).toBe(true);
+  });
+
+  it('drops keys that would reach Object.prototype', () => {
+    const req = { body: JSON.parse('{"name":"ok","__proto__":{"isAdmin":true}}') } as Request;
+    sanitizeInput(req, {} as Response, () => undefined);
+    expect(req.body).toEqual({ name: 'ok' });
+    expect(({} as { isAdmin?: boolean }).isAdmin).toBeUndefined();
+    expect((req.body as { isAdmin?: boolean }).isAdmin).toBeUndefined();
+  });
+
   it('is a no-op when body and query are absent', () => {
     const req = {} as Request;
     let nextCalled = false;

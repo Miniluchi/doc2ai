@@ -15,6 +15,13 @@
       "when": 1796900199230,
       "tag": "0001_access_control",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796934019219,
+      "tag": "0002_normalize_source_filters",
+      "breakpoints": true
     }
   ]
 }

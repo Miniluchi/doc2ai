@@ -9,8 +9,8 @@ export interface SourceConfig {
   siteUrl?: string;
   destinations?: string[];
   filters?: {
-    extensions?: string[] | Record<string, string>;
-    excludePatterns?: string[] | Record<string, string>;
+    extensions?: string[];
+    excludePatterns?: string[];
   };
   isOneDrive?: boolean;
 }
