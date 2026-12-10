@@ -23,7 +23,7 @@
     "bun": ">=1.1"
   },
   "dependencies": {
-    "@paralleldrive/cuid2": "2.2.2",
+    "@paralleldrive/cuid2": "3.3.0",
     "axios": "^1.19.0",
     "bull": "^4.12.2",
     "cors": "^2.8.5",
