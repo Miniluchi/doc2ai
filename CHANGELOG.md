@@ -5,6 +5,69 @@ Toutes les modifications notables de Doc2AI sont consignées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.2.1] — 2026-12-10
+
+Version corrective de sécurité, sans changement de configuration : une mise à jour
+classique suffit (manuel de mise à jour, partie A). Au premier démarrage, une migration
+répare les filtres des sources existantes.
+
+### Sécurité
+
+- **Dépendances vulnérables.** `bun audit` relevait 57 vulnérabilités connues dans le
+  backend (2 critiques, 34 élevées) et 74 dans le frontend (1 critique, 34 élevées),
+  dont plusieurs dans du code exécuté : `axios`, `@xmldom/xmldom` (utilisé par mammoth
+  pour lire les `.docx`), `body-parser`, `proxy-addr` (critique : usurpation d'adresse
+  IP). Dependabot n'en signalait aucune, et ses mises à jour étaient bloquées depuis
+  août par sa limite de 5 PR ouvertes. Il ne reste aucune vulnérabilité critique ni
+  élevée dans les dépendances d'exécution ; les 5 modérées restantes (`qs`, `uuid`) ne
+  sont pas atteignables et sont suivies dans #70. (#71)
+- **Audit des dépendances en CI** : `bun audit --production --audit-level=high` dans les
+  deux jobs, et exécution hebdomadaire de la CI sur `main`, car de nouvelles
+  vulnérabilités sont publiées sans que le code change. (#71)
+- **Traversée de chemin par le nom d'un fichier Drive.** Un fichier nommé
+  `../data/dev.db` dans un dossier surveillé était téléchargé hors du dossier
+  temporaire. Seul le dernier segment du nom est conservé, et le chemin final est
+  vérifié. (#72)
+- **Content-Security-Policy sur l'interface web.** Seule l'API envoyait une CSP ;
+  l'interface servie par nginx n'en avait pas, et les fichiers JavaScript perdaient
+  `X-Content-Type-Options`. (#90)
+- `sanitizeInput` retire les clés `__proto__`, `constructor` et `prototype` des
+  requêtes. (#83)
+
+### Corrigé
+
+- `sanitizeInput` transformait les tableaux en objets : les filtres d'extensions
+  étaient enregistrés sous la forme `{"0": ".docx"}`. Les tableaux restent des
+  tableaux, et la migration `0002_normalize_source_filters` répare les sources
+  existantes. (#83)
+- Le format `.doc` était annoncé mais confié à mammoth, qui ne lit que le `.docx` :
+  chaque fichier `.doc` échouait. Il n'est plus annoncé ni mis en file d'attente, et
+  `.txt` disparaît du filtre par défaut. (#92)
+- Accessibilité : le bouton de menu de chaque source, réduit à une icône, n'avait pas
+  de nom accessible (WCAG 4.1.2) (#91). Ce menu masquait aussi le reste de la page aux
+  technologies d'assistance tant qu'il était ouvert (`aria-hidden-focus`), un défaut
+  que seul un audit dans un vrai navigateur fait apparaître ; il n'est plus modal.
+  (#93)
+
+### Ajouté
+
+- Test d'accessibilité automatique (axe-core, WCAG 2.1 niveaux A et AA) sur l'écran de
+  connexion, le tableau de bord, le menu d'une source et la fenêtre d'ajout de source.
+  (#91, #93)
+
+### Modifié
+
+- Version de Bun figée (1.4.5, fichier `.bun-version`) dans la CI et dans les images
+  Docker ; image nginx sur la branche stable 1.28. (#69)
+- Mises à jour : helmet 8, node-cron 4, vitest 4.1.12 et les mises à jour mineures en
+  attente. Dependabot regroupe désormais les mises à jour mineures et les correctifs
+  dans une seule PR. (#71, #84)
+- Dépendance `mime-types` supprimée : elle n'était importée nulle part. (#94)
+- Mises à jour majeures de l'outillage de développement (TypeScript 7, ESLint 10,
+  `eslint-plugin-react-hooks` 7, Vitest 5) reportées : chacune casse le lint ou les
+  tests, aucune ne corrige de faille. Elles sont suivies dans #95, la migration vers
+  Express 5 dans #70.
+
 ## [0.2.0] — 2026-12-10
 
 Version de sécurité : l'API devient inaccessible sans authentification. **Changement
@@ -188,6 +251,7 @@ Première version publiée.
 - Seul **Google Drive** est opérationnel. Le support SharePoint / OneDrive est
   présent dans la configuration mais non fonctionnel.
 
+[0.2.1]: https://github.com/Miniluchi/doc2ai/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Miniluchi/doc2ai/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/Miniluchi/doc2ai/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Miniluchi/doc2ai/compare/v0.1.0...v0.1.1
