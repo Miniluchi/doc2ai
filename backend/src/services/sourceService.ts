@@ -345,19 +345,14 @@ class SourceService {
   async previewGoogleDriveFiles(
     folderId: string,
     ownerId: string,
-    allowedExtensions: string[] | Record<string, string> | string,
+    allowedExtensions: string[] | string,
   ): Promise<PreviewResult> {
     try {
       logger.info(`Previewing files in Google Drive folder: ${folderId}`);
 
-      let extensionsArray: string[];
-      if (Array.isArray(allowedExtensions)) {
-        extensionsArray = allowedExtensions;
-      } else if (typeof allowedExtensions === 'object' && allowedExtensions !== null) {
-        extensionsArray = Object.values(allowedExtensions);
-      } else {
-        extensionsArray = [allowedExtensions];
-      }
+      const extensionsArray = Array.isArray(allowedExtensions)
+        ? allowedExtensions
+        : [allowedExtensions];
 
       const connectorConfig: SourceConfig = {
         credentials: { ...(await accountService.getGoogleCredentials(ownerId)) },
