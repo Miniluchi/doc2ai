@@ -98,7 +98,8 @@ class MonitoringService {
         logger.info('Running scheduled sync...');
         await this.syncAllActiveSources();
       },
-      { scheduled: true, timezone: 'Europe/Paris' },
+      // node-cron 4 starts a task as soon as it is scheduled (the former `scheduled` option).
+      { timezone: 'Europe/Paris' },
     );
 
     logger.info(`Cron job scheduled: every ${config.syncIntervalMinutes} minutes`);
