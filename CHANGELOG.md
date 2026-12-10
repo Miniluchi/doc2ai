@@ -48,6 +48,8 @@ répare les filtres des sources existantes.
   technologies d'assistance tant qu'il était ouvert (`aria-hidden-focus`), un défaut
   que seul un audit dans un vrai navigateur fait apparaître ; il n'est plus modal.
   (#93)
+- Accessibilité : trois des numéros d'étape de la fenêtre d'ajout de source n'avaient
+  pas un contraste suffisant (2,9:1 à 4,3:1, pour un minimum de 4,5:1, WCAG 1.4.3). (#97)
 
 ### Ajouté
 
@@ -59,14 +61,15 @@ répare les filtres des sources existantes.
 
 - Version de Bun figée (1.4.5, fichier `.bun-version`) dans la CI et dans les images
   Docker ; image nginx sur la branche stable 1.28. (#69)
-- Mises à jour : helmet 8, node-cron 4, vitest 4.1.12 et les mises à jour mineures en
-  attente. Dependabot regroupe désormais les mises à jour mineures et les correctifs
-  dans une seule PR. (#71, #84)
+- Mises à jour : helmet 8, node-cron 4, express-rate-limit 8, `@paralleldrive/cuid2` 3,
+  vitest 4.1.12, jsdom 31 et les mises à jour mineures en attente. Dependabot regroupe
+  désormais les mises à jour mineures et les correctifs dans une seule PR. (#71, #80,
+  #81, #82, #84, #86, #88, #96)
 - Dépendance `mime-types` supprimée : elle n'était importée nulle part. (#94)
 - Mises à jour majeures de l'outillage de développement (TypeScript 7, ESLint 10,
   `eslint-plugin-react-hooks` 7, Vitest 5) reportées : chacune casse le lint ou les
   tests, aucune ne corrige de faille. Elles sont suivies dans #95, la migration vers
-  Express 5 dans #70.
+  Express 5 dans #70 ; Dependabot ne propose plus ces versions majeures.
 
 ## [0.2.0] — 2026-12-10
 

@@ -10,6 +10,22 @@ updates:
       interval: "weekly"
     # La limite par défaut (5 PR ouvertes) bloquait toute nouvelle mise à jour.
     open-pull-requests-limit: 10
+    # Express 5 change des comportements dont dépend le code (req.query en lecture
+    # seule, req.body absent) : migration suivie dans #70. Les correctifs d'Express 4
+    # continuent d'arriver.
+    ignore:
+      - dependency-name: "express"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/express"
+        update-types: ["version-update:semver-major"]
+      # Majeures de l'outillage de développement reportées (lint ou tests cassés,
+      # aucune ne corrige de faille) : suivies dans #95.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
     # Mineures et correctifs regroupés dans une seule PR ; les versions majeures
     # restent dans des PR séparées, car elles peuvent casser l'API.
     groups:
@@ -23,6 +39,21 @@ updates:
       interval: "weekly"
     # La limite par défaut (5 PR ouvertes) bloquait toute nouvelle mise à jour.
     open-pull-requests-limit: 10
+    ignore:
+      # Majeures de l'outillage de développement reportées (lint ou tests cassés,
+      # aucune ne corrige de faille) : suivies dans #95.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint-plugin-react-hooks"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vitest"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitest/*"
+        update-types: ["version-update:semver-major"]
     # Mineures et correctifs regroupés dans une seule PR ; les versions majeures
     # restent dans des PR séparées, car elles peuvent casser l'API.
     groups:
