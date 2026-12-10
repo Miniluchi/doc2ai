@@ -1,10 +1,13 @@
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = 'file::memory:';
-process.env.JWT_SECRET = 'test-jwt-secret-for-unit-tests-only';
 process.env.ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef';
 process.env.LOG_LEVEL = 'silent';
 process.env.PORT = '0';
 process.env.CORS_ORIGIN = 'http://localhost:5173';
+process.env.OWNER_EMAIL = 'owner@example.com';
+process.env.GOOGLE_CLIENT_ID = 'test-client-id.apps.googleusercontent.com';
+process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
+process.env.GOOGLE_REDIRECT_URI = 'http://localhost:3000/api/auth/google/callback';
 process.env.STORAGE_PATH = './storage';
 process.env.TEMP_PATH = './temp';
 process.env.EXPORT_PATH = './exports';

@@ -3,7 +3,13 @@ import path from 'node:path';
 
 dotenv.config();
 
-const requiredVars = ['JWT_SECRET', 'ENCRYPTION_KEY', 'DATABASE_URL'] as const;
+const requiredVars = [
+  'ENCRYPTION_KEY',
+  'DATABASE_URL',
+  'OWNER_EMAIL',
+  'GOOGLE_CLIENT_ID',
+  'GOOGLE_CLIENT_SECRET',
+] as const;
 
 for (const varName of requiredVars) {
   if (!process.env[varName]) {
@@ -17,17 +23,20 @@ interface AppConfig {
   nodeEnv: string;
   corsOrigin: string;
   databaseUrl: string;
-  jwtSecret: string;
   encryptionKey: string;
+  /** The single Google account allowed to sign in to this instance (lowercased). */
+  ownerEmail: string;
+  /** Cookies get the Secure flag only when the frontend is served over HTTPS. */
+  secureCookies: boolean;
   microsoft: {
     clientId: string | undefined;
     clientSecret: string | undefined;
     tenantId: string | undefined;
   };
   google: {
-    clientId: string | undefined;
-    clientSecret: string | undefined;
-    redirectUri: string | undefined;
+    clientId: string;
+    clientSecret: string;
+    redirectUri: string;
   };
   redisUrl: string | undefined;
   storagePath: string;
@@ -49,8 +58,9 @@ const config: AppConfig = {
 
   databaseUrl: process.env['DATABASE_URL']!,
 
-  jwtSecret: process.env['JWT_SECRET']!,
   encryptionKey: process.env['ENCRYPTION_KEY']!,
+  ownerEmail: process.env['OWNER_EMAIL']!.trim().toLowerCase(),
+  secureCookies: (process.env['CORS_ORIGIN'] ?? '').startsWith('https://'),
 
   microsoft: {
     clientId: process.env['MICROSOFT_CLIENT_ID'],
@@ -59,9 +69,10 @@ const config: AppConfig = {
   },
 
   google: {
-    clientId: process.env['GOOGLE_CLIENT_ID'],
-    clientSecret: process.env['GOOGLE_CLIENT_SECRET'],
-    redirectUri: process.env['GOOGLE_REDIRECT_URI'],
+    clientId: process.env['GOOGLE_CLIENT_ID']!,
+    clientSecret: process.env['GOOGLE_CLIENT_SECRET']!,
+    redirectUri:
+      process.env['GOOGLE_REDIRECT_URI'] ?? 'http://localhost:3000/api/auth/google/callback',
   },
 
   redisUrl: process.env['REDIS_URL'],
@@ -81,6 +92,15 @@ const config: AppConfig = {
 
 if (config.encryptionKey.length !== 32) {
   console.error('❌ ENCRYPTION_KEY must be exactly 32 characters long');
+  process.exit(1);
+}
+
+// A loose shape check: the real verification is Google's, at sign-in. This only
+// catches a value that cannot possibly match any account (typo, missing '@').
+if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.ownerEmail)) {
+  console.error(
+    '❌ OWNER_EMAIL must be the e-mail address of the Google account that owns this instance',
+  );
   process.exit(1);
 }
 

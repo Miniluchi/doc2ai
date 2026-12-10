@@ -1,4 +1,6 @@
 import ConversionService from '../services/conversionService.js';
+import { getOwnedSourceIds } from '../services/ownership.js';
+import { getAuth } from '../middleware/auth.js';
 import logger from '../config/logger.js';
 import type { Request, Response } from 'express';
 
@@ -11,7 +13,8 @@ class ConversionController {
       const limit = parseInt((req.query['limit'] as string) ?? '20') || 20;
       const status = (req.query['status'] as string) || null;
 
-      const result = await conversionService.getAllJobs(page, limit, status);
+      const owned = await getOwnedSourceIds(getAuth(req).accountId);
+      const result = await conversionService.getAllJobs(page, limit, status, owned);
 
       res.json({ success: true, data: result.jobs, pagination: result.pagination });
     } catch (error) {
@@ -27,9 +30,20 @@ class ConversionController {
   async getJobById(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const job = await conversionService.getJobById(id!);
+      const job = await conversionService.getJobById(
+        id!,
+        await getOwnedSourceIds(getAuth(req).accountId),
+      );
 
-      res.json({ success: true, data: job });
+      // The job's source is reduced to what the UI shows: no configuration, no credentials.
+      const { source, ...jobFields } = job;
+      res.json({
+        success: true,
+        data: {
+          ...jobFields,
+          source: { id: source.id, name: source.name, platform: source.platform },
+        },
+      });
     } catch (error) {
       logger.error({ err: error }, 'Error in getJobById');
 
@@ -46,53 +60,13 @@ class ConversionController {
     }
   }
 
-  async createJob(req: Request, res: Response): Promise<void> {
-    try {
-      const { sourceId, fileName, filePath, fileSize } = req.body as {
-        sourceId?: string;
-        fileName?: string;
-        filePath?: string;
-        fileSize?: number;
-      };
-
-      if (!sourceId || !fileName || !filePath) {
-        res.status(400).json({
-          success: false,
-          message: 'Missing required fields: sourceId, fileName, filePath',
-        });
-        return;
-      }
-
-      const job = await conversionService.createJob(sourceId, fileName, filePath, fileSize ?? null);
-
-      conversionService
-        .processJob(job.id)
-        .then(() => {
-          logger.info({ jobId: job.id }, 'Job completed');
-        })
-        .catch((error: unknown) => {
-          logger.error({ err: error, jobId: job.id }, 'Job failed');
-        });
-
-      res.status(201).json({
-        success: true,
-        data: job,
-        message: 'Conversion job created and started',
-      });
-    } catch (error) {
-      logger.error({ err: error }, 'Error in createJob');
-      res.status(500).json({
-        success: false,
-        message: 'Failed to create conversion job',
-        error: (error as Error).message,
-      });
-    }
-  }
-
   async cancelJob(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const job = await conversionService.cancelJob(id!);
+      const job = await conversionService.cancelJob(
+        id!,
+        await getOwnedSourceIds(getAuth(req).accountId),
+      );
 
       res.json({ success: true, data: job, message: 'Job cancelled successfully' });
     } catch (error) {
@@ -105,9 +79,11 @@ class ConversionController {
     }
   }
 
-  async getStats(_req: Request, res: Response): Promise<void> {
+  async getStats(req: Request, res: Response): Promise<void> {
     try {
-      const stats = await conversionService.getJobStats();
+      const stats = await conversionService.getJobStats(
+        await getOwnedSourceIds(getAuth(req).accountId),
+      );
       res.json({ success: true, data: stats });
     } catch (error) {
       logger.error({ err: error }, 'Error in getStats');
@@ -122,7 +98,10 @@ class ConversionController {
   async cleanupJobs(req: Request, res: Response): Promise<void> {
     try {
       const { olderThanDays = 30 } = req.body as { olderThanDays?: number };
-      const deletedCount = await conversionService.cleanupCompletedJobs(olderThanDays);
+      const deletedCount = await conversionService.cleanupCompletedJobs(
+        olderThanDays,
+        await getOwnedSourceIds(getAuth(req).accountId),
+      );
 
       res.json({
         success: true,
@@ -142,7 +121,10 @@ class ConversionController {
   async getJobProgress(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const job = await conversionService.getJobById(id!);
+      const job = await conversionService.getJobById(
+        id!,
+        await getOwnedSourceIds(getAuth(req).accountId),
+      );
 
       res.json({
         success: true,
@@ -168,7 +150,10 @@ class ConversionController {
   async retryJob(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;
-      const job = await conversionService.getJobById(id!);
+      const job = await conversionService.getJobById(
+        id!,
+        await getOwnedSourceIds(getAuth(req).accountId),
+      );
 
       if (job.status !== 'failed') {
         res.status(400).json({ success: false, message: 'Can only retry failed jobs' });

@@ -10,7 +10,6 @@ router.get('/:id', sourceController.getSourceById.bind(sourceController));
 router.post('/', sourceController.createSource.bind(sourceController));
 router.put('/:id', sourceController.updateSource.bind(sourceController));
 router.delete('/:id', sourceController.deleteSource.bind(sourceController));
-router.post('/test-credentials', sourceController.testCredentials.bind(sourceController));
 router.post('/:id/test', sourceController.testConnection.bind(sourceController));
 router.post('/:id/sync', sourceController.syncSource.bind(sourceController));
 router.post('/google-drive/folders', sourceController.getGoogleDriveFolders.bind(sourceController));

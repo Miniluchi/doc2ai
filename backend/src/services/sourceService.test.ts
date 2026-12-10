@@ -27,16 +27,14 @@ const fakeConnector = {
 };
 
 type SvcCtor = new () => {
-  createSource: (...args: unknown[]) => unknown;
-  getSourceById: (id: string) => Promise<{ config: { destination?: string } }>;
-  getAllSources: () => Promise<Array<{ config: { credentials?: unknown; destination?: string } }>>;
-  testCredentials: (data: {
-    platform: string;
-    credentials: Record<string, string>;
-  }) => Promise<{ success: boolean; message: string }>;
+  createSource: (data: unknown, ownerId: string) => Promise<{ id: string }>;
+  getSourceById: (id: string, ownerId: string) => Promise<{ config: { destination?: string } }>;
+  getAllSources: (
+    ownerId: string,
+  ) => Promise<Array<{ config: { credentials?: unknown; destination?: string } }>>;
   previewGoogleDriveFiles: (
     folderId: string,
-    creds: Record<string, string>,
+    ownerId: string,
     extensions: string[],
   ) => Promise<{ totalFiles: number; convertibleFiles: number; files: Array<{ id: string }> }>;
 };
@@ -46,6 +44,15 @@ let originalDb: unknown;
 let originalMonitoring: unknown;
 let originalConversion: unknown;
 let originalFactory: unknown;
+let originalAccount: unknown;
+
+const accountStub = {
+  getGoogleCredentials: mock(async () => ({
+    clientId: 'cid',
+    clientSecret: 'secret',
+    refreshToken: 'owner-token',
+  })),
+};
 
 beforeAll(async () => {
   // Capture originals so we can restore module exports for other test files.
@@ -53,6 +60,7 @@ beforeAll(async () => {
   originalMonitoring = await import('./monitoringService.js');
   originalConversion = await import('./conversionService.js');
   originalFactory = await import('../integrations/base/driveConnectorFactory.js');
+  originalAccount = await import('./accountService.js');
 
   mock.module('../config/database.js', () => ({
     default: () => fakeDb,
@@ -60,6 +68,7 @@ beforeAll(async () => {
   }));
   mock.module('./monitoringService.js', () => ({ default: monitoringStub }));
   mock.module('./conversionService.js', () => ({ default: FakeConverterService }));
+  mock.module('./accountService.js', () => ({ default: accountStub }));
   mock.module('../integrations/base/driveConnectorFactory.js', () => ({
     DriveConnectorFactory: {
       createConnector: mock(() => fakeConnector),
@@ -74,6 +83,7 @@ afterAll(() => {
   mock.module('./monitoringService.js', () => originalMonitoring);
   mock.module('./conversionService.js', () => originalConversion);
   mock.module('../integrations/base/driveConnectorFactory.js', () => originalFactory);
+  mock.module('./accountService.js', () => originalAccount);
 });
 
 beforeEach(() => {
@@ -87,14 +97,35 @@ describe('SourceService.createSource', () => {
   it('rejects when required fields are missing', async () => {
     const svc = new SourceService();
     await expect(
-      svc.createSource({ name: '', platform: '', config: {} } as unknown),
+      svc.createSource({ name: '', platform: '', config: {} }, 'owner-1'),
     ).rejects.toThrow(/Missing required fields/);
   });
 
-  it('encrypts credentials and persists the source', async () => {
+  it('rejects platforms that are not operational', async () => {
+    const svc = new SourceService();
+    await expect(
+      svc.createSource(
+        { name: 'SP', platform: 'sharepoint', config: { destination: 'out' } },
+        'owner-1',
+      ),
+    ).rejects.toThrow(/Unsupported platform/);
+  });
+
+  it('rejects a destination that escapes the export root, server-side', async () => {
+    const svc = new SourceService();
+    await expect(
+      svc.createSource(
+        { name: 'Drive', platform: 'googledrive', config: { destination: '../../etc' } },
+        'owner-1',
+      ),
+    ).rejects.toThrow(/path traversal/);
+  });
+
+  it('persists the source', async () => {
     dbState.insertRows = [
       {
         id: 'src-new',
+        ownerId: 'owner-1',
         name: 'My Drive',
         platform: 'googledrive',
         config: '{}',
@@ -103,11 +134,14 @@ describe('SourceService.createSource', () => {
     ];
     const svc = new SourceService();
 
-    const result = (await svc.createSource({
-      name: 'My Drive',
-      platform: 'googledrive',
-      config: { credentials: { token: 'abc' }, sourcePath: '/' },
-    } as unknown)) as { id: string };
+    const result = await svc.createSource(
+      {
+        name: 'My Drive',
+        platform: 'googledrive',
+        config: { sourcePath: 'root', destination: 'docs' },
+      },
+      'owner-1',
+    );
 
     expect(result.id).toBe('src-new');
   });
@@ -117,7 +151,7 @@ describe('SourceService.getSourceById', () => {
   it('throws when the source is missing', async () => {
     dbState.queryFindFirst = null;
     const svc = new SourceService();
-    await expect(svc.getSourceById('missing')).rejects.toThrow('Source not found');
+    await expect(svc.getSourceById('missing', 'owner-1')).rejects.toThrow('Source not found');
   });
 
   it('parses the stored JSON config', async () => {
@@ -129,7 +163,7 @@ describe('SourceService.getSourceById', () => {
       status: 'active',
     };
     const svc = new SourceService();
-    const result = await svc.getSourceById('src-1');
+    const result = await svc.getSourceById('src-1', 'owner-1');
     expect(result.config.destination).toBe('out');
   });
 });
@@ -148,42 +182,9 @@ describe('SourceService.getAllSources', () => {
       },
     ];
     const svc = new SourceService();
-    const sources = await svc.getAllSources();
+    const sources = await svc.getAllSources('owner-1');
     expect(sources[0]?.config.credentials).toBe('***encrypted***');
     expect(sources[0]?.config.destination).toBe('x');
-  });
-});
-
-describe('SourceService.testCredentials', () => {
-  it('returns the connector test result', async () => {
-    fakeConnector.testConnection.mockImplementationOnce(async () => ({
-      success: true,
-      message: 'pong',
-    }));
-    const svc = new SourceService();
-
-    const result = await svc.testCredentials({
-      platform: 'googledrive',
-      credentials: { token: 'abc' },
-    });
-
-    expect(result.success).toBe(true);
-    expect(result.message).toBe('pong');
-  });
-
-  it('returns a failed payload when the connector throws', async () => {
-    fakeConnector.testConnection.mockImplementationOnce(async () => {
-      throw new Error('bad creds');
-    });
-    const svc = new SourceService();
-
-    const result = await svc.testCredentials({
-      platform: 'googledrive',
-      credentials: { token: 'bad' },
-    });
-
-    expect(result.success).toBe(false);
-    expect(result.message).toBe('bad creds');
   });
 });
 
@@ -202,10 +203,12 @@ describe('SourceService.previewGoogleDriveFiles', () => {
     ]);
     const svc = new SourceService();
 
-    const preview = await svc.previewGoogleDriveFiles('folder', { token: 't' }, ['docx']);
+    const preview = await svc.previewGoogleDriveFiles('folder', 'owner-1', ['docx']);
 
     expect(preview.totalFiles).toBe(3);
     expect(preview.convertibleFiles).toBe(2);
     expect(preview.files.map((f) => f.id).sort()).toEqual(['f1', 'f3']);
+    // The Drive is read with the signed-in owner's token, not one sent by the client.
+    expect(accountStub.getGoogleCredentials).toHaveBeenCalledWith('owner-1');
   });
 });

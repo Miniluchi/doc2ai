@@ -22,10 +22,13 @@ const fsExtraStub = {
 };
 
 interface SvcInstance {
-  cancelJob(id: string): Promise<{ id: string; status: string }>;
-  cleanupCompletedJobs(days?: number): Promise<number>;
-  getJobById(id: string): Promise<{ id: string; source: { config: { destination?: string } } }>;
-  getJobStats(): Promise<{ byStatus: Record<string, number>; recent: number }>;
+  cancelJob(id: string, sourceIds: string[]): Promise<{ id: string; status: string }>;
+  cleanupCompletedJobs(days: number, sourceIds: string[]): Promise<number>;
+  getJobById(
+    id: string,
+    sourceIds?: string[],
+  ): Promise<{ id: string; source: { config: { destination?: string } } }>;
+  getJobStats(sourceIds: string[]): Promise<{ byStatus: Record<string, number>; recent: number }>;
   processJob(id: string): Promise<unknown>;
 }
 
@@ -71,7 +74,7 @@ describe('ConversionService.cancelJob', () => {
     ];
     const svc = new ConversionService();
 
-    const result = await svc.cancelJob('job-1');
+    const result = await svc.cancelJob('job-1', ['src-1']);
 
     expect(result.id).toBe('job-1');
     expect(result.status).toBe('failed');
@@ -81,7 +84,9 @@ describe('ConversionService.cancelJob', () => {
     dbState.updateRows = [];
     const svc = new ConversionService();
 
-    await expect(svc.cancelJob('missing')).rejects.toThrow('Job not found or cannot be cancelled');
+    await expect(svc.cancelJob('missing', ['src-1'])).rejects.toThrow(
+      'Job not found or cannot be cancelled',
+    );
   });
 });
 
@@ -90,13 +95,13 @@ describe('ConversionService.cleanupCompletedJobs', () => {
     dbState.deleteRows = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
     const svc = new ConversionService();
 
-    expect(await svc.cleanupCompletedJobs(7)).toBe(3);
+    expect(await svc.cleanupCompletedJobs(7, ['src-1'])).toBe(3);
   });
 
   it('returns zero when nothing is deleted', async () => {
     dbState.deleteRows = [];
     const svc = new ConversionService();
-    expect(await svc.cleanupCompletedJobs()).toBe(0);
+    expect(await svc.cleanupCompletedJobs(30, ['src-1'])).toBe(0);
   });
 });
 
@@ -187,7 +192,7 @@ describe('ConversionService.getJobStats', () => {
     };
     const svc = new ConversionService();
 
-    const stats = await svc.getJobStats();
+    const stats = await svc.getJobStats(['src-1']);
     expect(stats.byStatus).toEqual({ completed: 4, failed: 1 });
     expect(stats.recent).toBe(9);
   });
