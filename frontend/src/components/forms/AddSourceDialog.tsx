@@ -102,7 +102,7 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
       sourcePath: '/',
       siteUrl: '',
       destination: '',
-      extensions: '.docx,.pdf,.doc,.txt',
+      extensions: '.docx,.pdf',
       excludePatterns: 'temp,~$,draft',
     },
   });
@@ -136,7 +136,7 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
       const extensions = data.extensions
         ?.split(',')
         .map((e) => e.trim())
-        .filter((e) => e.length > 0) || ['.docx', '.pdf', '.doc'];
+        .filter((e) => e.length > 0) || ['.docx', '.pdf'];
 
       const excludePatterns =
         data.excludePatterns
@@ -429,7 +429,7 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
                         .watch('extensions')
                         ?.split(',')
                         .map((e) => e.trim())
-                        .filter((e) => e.length > 0) || ['.docx', '.pdf', '.doc', '.txt']
+                        .filter((e) => e.length > 0) || ['.docx', '.pdf']
                     }
                   />
                 )}
@@ -454,7 +454,7 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
                       <FormItem>
                         <FormLabel>File types to process</FormLabel>
                         <FormControl>
-                          <Input placeholder=".docx,.pdf,.doc,.txt" {...field} />
+                          <Input placeholder=".docx,.pdf" {...field} />
                         </FormControl>
                         <FormDescription>File extensions (comma-separated)</FormDescription>
                         <FormMessage />

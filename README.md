@@ -60,6 +60,8 @@ The app answers on this machine only: both ports are published on `127.0.0.1`. S
 
 | Source format | Output |
 |---|---|
-| DOCX / DOC | Markdown |
+| DOCX | Markdown |
 | PDF | Markdown |
 | Google Docs | Markdown (exported then converted) |
+
+Legacy Word files (`.doc`) are not supported: open them in Word or Google Docs and save them as `.docx`.

@@ -54,7 +54,8 @@ Une « source » équivaut a un dossier Google Drive a surveiller.
 dépliez-la seulement si besoin.
 
 - **File types to process** : les extensions à convertir, séparées par des virgules
-  (par défaut `.docx,.pdf,.doc,.txt`).
+  (par défaut `.docx,.pdf`, les deux formats que Doc2AI sait convertir ; les anciens
+  fichiers Word `.doc` et les autres extensions sont ignorés).
 - **Files to ignore** : des mots présents dans le nom des fichiers à ignorer
   (par défaut `temp,draft,~$`).
 

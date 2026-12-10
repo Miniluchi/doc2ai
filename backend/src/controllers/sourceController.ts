@@ -4,6 +4,7 @@ import { getAuth } from '../middleware/auth.js';
 import logger from '../config/logger.js';
 import type { Request, Response } from 'express';
 import type { SourceConfig } from '../types/domain.js';
+import { ConverterFactory } from '../converters/converterFactory.js';
 
 const sourceService = new SourceService();
 
@@ -171,10 +172,11 @@ class SourceController {
 
   async previewGoogleDriveFiles(req: Request, res: Response): Promise<void> {
     try {
-      const { folder_id = 'root', extensions = ['.docx', '.pdf', '.doc', '.txt'] } = req.body as {
-        folder_id?: string;
-        extensions?: string[];
-      };
+      const { folder_id = 'root', extensions = ConverterFactory.getSupportedExtensions() } =
+        req.body as {
+          folder_id?: string;
+          extensions?: string[];
+        };
 
       const files = await sourceService.previewGoogleDriveFiles(
         folder_id,
