@@ -28,7 +28,7 @@ ENV CONDUCTOR_WORKSPACE_NAME=${CONDUCTOR_WORKSPACE_NAME}
 RUN bun run build
 
 # Production stage
-FROM nginx:1.28-alpine
+FROM nginx:1.29-alpine
 
 # Copy built application
 COPY --from=builder /app/dist /usr/share/nginx/html
