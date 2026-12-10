@@ -1,6 +1,6 @@
 {
   "name": "doc2ai-backend",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Doc2AI Backend API - Documentation to AI converter",
   "main": "dist/app.js",
   "type": "module",
