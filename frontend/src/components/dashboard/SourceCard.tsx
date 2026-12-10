@@ -144,7 +144,10 @@ export function SourceCard({ source, onSync, onDelete }: SourceCardProps) {
             </div>
             <div className="flex items-center gap-2">
               {getStatusBadge(source.status)}
-              <DropdownMenu>
+              {/* Non-modal: a modal menu hides the rest of the page with aria-hidden while it
+                  is open, although that page still holds focusable buttons (axe:
+                  aria-hidden-focus). The WAI-ARIA menu button pattern does not need a modal menu. */}
+              <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="sm" aria-label={`Actions for ${source.name}`}>
                     <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
