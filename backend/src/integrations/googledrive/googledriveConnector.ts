@@ -2,7 +2,6 @@ import DriveConnector from '../base/driveConnector.js';
 import axios from 'axios';
 import type { AxiosRequestConfig, AxiosResponse } from 'axios';
 import fs from 'fs-extra';
-import path from 'node:path';
 import logger from '../../config/logger.js';
 import type { FileInfo, ConnectionTestResult, SourceConfig } from '../../types/domain.js';
 
@@ -262,7 +261,7 @@ class GoogleDriveConnector extends DriveConnector {
         responseType: 'stream',
       });
 
-      const filePath = path.join(destinationDir, fileName);
+      const filePath = this.resolveDownloadPath(destinationDir, fileName);
       const writer = fs.createWriteStream(filePath);
 
       (response.data as NodeJS.ReadableStream).pipe(writer);

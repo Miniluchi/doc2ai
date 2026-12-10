@@ -116,6 +116,32 @@ describe('DriveConnector.handleApiError', () => {
   });
 });
 
+describe('DriveConnector.resolveDownloadPath', () => {
+  const c = new TestConnector(cfg);
+  const dir = '/tmp/doc2ai-downloads';
+
+  it('keeps an ordinary file name', () => {
+    expect(c.resolveDownloadPath(dir, 'Rapport final.docx')).toBe(`${dir}/Rapport final.docx`);
+  });
+
+  it('keeps only the last segment of a name that climbs out of the folder', () => {
+    expect(c.resolveDownloadPath(dir, '../data/dev.db')).toBe(`${dir}/dev.db`);
+    expect(c.resolveDownloadPath(dir, '../../etc/passwd')).toBe(`${dir}/passwd`);
+    expect(c.resolveDownloadPath(dir, '/app/data/evil.pdf')).toBe(`${dir}/evil.pdf`);
+    expect(c.resolveDownloadPath(dir, '..\\..\\windows.pdf')).toBe(`${dir}/windows.pdf`);
+  });
+
+  it('never resolves to the folder itself or its parent', () => {
+    for (const name of ['', '.', '..', '/', '../']) {
+      expect(c.resolveDownloadPath(dir, name)).toBe(`${dir}/unnamed-file`);
+    }
+  });
+
+  it('drops control characters', () => {
+    expect(c.resolveDownloadPath(dir, 'na\u0000me\n.pdf')).toBe(`${dir}/name.pdf`);
+  });
+});
+
 describe('TokenExpiredError', () => {
   it('has the expected name and code', () => {
     const err = new TokenExpiredError();
