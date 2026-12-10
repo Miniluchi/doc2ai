@@ -1,4 +1,5 @@
 import type { AxiosError } from 'axios';
+import path from 'node:path';
 import logger from '../../config/logger.js';
 import type { FileInfo, ConnectionTestResult, SourceConfig } from '../../types/domain.js';
 
@@ -72,6 +73,30 @@ abstract class DriveConnector {
       mimeType: rawFile.mimeType ?? null,
       platform: this.constructor.name.replace('Connector', '').toLowerCase(),
     };
+  }
+
+  /**
+   * Local path for a downloaded file. The name comes from the remote drive, where
+   * anyone allowed to write in a watched folder chooses it: "../data/x.docx" or
+   * "/app/x" must not lead outside the download folder. Only the last path
+   * segment is kept, control characters are dropped, and the result is checked to
+   * be a direct child of `destinationDir`.
+   */
+  resolveDownloadPath(destinationDir: string, remoteName: string): string {
+    const segment = path
+      .basename(remoteName.replace(/\\/g, '/'))
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .trim();
+    const fileName =
+      segment === '' || segment === '.' || segment === '..' ? 'unnamed-file' : segment;
+
+    const root = path.resolve(destinationDir);
+    const filePath = path.resolve(root, fileName);
+    if (path.dirname(filePath) !== root) {
+      throw new Error(`Refusing to write outside the download folder: ${remoteName}`);
+    }
+    return filePath;
   }
 
   handleApiError(error: unknown, operation: string): never {
