@@ -1,4 +1,5 @@
-FROM oven/bun:1-alpine AS builder
+# Bun version: keep in sync with /.bun-version (used by the CI).
+FROM oven/bun:1.4.5-alpine AS builder
 
 WORKDIR /app
 
@@ -27,7 +28,7 @@ ENV CONDUCTOR_WORKSPACE_NAME=${CONDUCTOR_WORKSPACE_NAME}
 RUN bun run build
 
 # Production stage
-FROM nginx:alpine
+FROM nginx:1.28-alpine
 
 # Copy built application
 COPY --from=builder /app/dist /usr/share/nginx/html
