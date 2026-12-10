@@ -206,7 +206,7 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
             {/* 1. Basic information */}
             <div className="space-y-4">
               <div className="flex items-center gap-2">
-                <div className="flex items-center justify-center w-6 h-6 bg-blue-100 text-blue-600 rounded-full text-sm font-semibold">
+                <div className="flex items-center justify-center w-6 h-6 bg-blue-100 text-blue-800 rounded-full text-sm font-semibold">
                   1
                 </div>
                 <h3 className="text-lg font-medium">Basic information</h3>
@@ -276,7 +276,7 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
             {selectedPlatform && (
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
-                  <div className="flex items-center justify-center w-6 h-6 bg-green-100 text-green-600 rounded-full text-sm font-semibold">
+                  <div className="flex items-center justify-center w-6 h-6 bg-green-100 text-green-800 rounded-full text-sm font-semibold">
                     2
                   </div>
                   <h3 className="text-lg font-medium flex items-center gap-2">
@@ -316,7 +316,7 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
             {selectedPlatform && (
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
-                  <div className="flex items-center justify-center w-6 h-6 bg-orange-100 text-orange-600 rounded-full text-sm font-semibold">
+                  <div className="flex items-center justify-center w-6 h-6 bg-orange-100 text-orange-800 rounded-full text-sm font-semibold">
                     3
                   </div>
                   <h3 className="text-lg font-medium">Folder configuration</h3>
