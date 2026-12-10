@@ -7,6 +7,10 @@ on:
   push:
     branches:
       - main
+  # Weekly run on main: new advisories are published without any code change.
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
 
 jobs:
   frontend:
@@ -21,6 +25,8 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      # Fails on any high or critical advisory in the runtime dependencies.
+      - run: bun audit --production --audit-level=high
       - run: bun run format:check
       - run: bun run lint
       - run: bun run test
@@ -38,6 +44,8 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      # Fails on any high or critical advisory in the runtime dependencies.
+      - run: bun audit --production --audit-level=high
       - run: bun run format:check
       - run: bun run lint
       - run: bun run test

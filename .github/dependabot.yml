@@ -8,12 +8,26 @@ updates:
     directory: "/backend"
     schedule:
       interval: "weekly"
+    # La limite par défaut (5 PR ouvertes) bloquait toute nouvelle mise à jour.
+    open-pull-requests-limit: 10
+    # Mineures et correctifs regroupés dans une seule PR ; les versions majeures
+    # restent dans des PR séparées, car elles peuvent casser l'API.
+    groups:
+      mineures-et-correctifs:
+        update-types: ["minor", "patch"]
 
   # Dépendances frontend (bun.lock)
   - package-ecosystem: "bun"
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    # La limite par défaut (5 PR ouvertes) bloquait toute nouvelle mise à jour.
+    open-pull-requests-limit: 10
+    # Mineures et correctifs regroupés dans une seule PR ; les versions majeures
+    # restent dans des PR séparées, car elles peuvent casser l'API.
+    groups:
+      mineures-et-correctifs:
+        update-types: ["minor", "patch"]
 
   # Images de base des Dockerfiles
   - package-ecosystem: "docker"
