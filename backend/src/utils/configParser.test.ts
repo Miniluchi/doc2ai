@@ -108,6 +108,7 @@ describe('getValidatedDestination', () => {
 describe('enrichSourceWithConfig', () => {
   const baseSource: Source = {
     id: 'src-1',
+    ownerId: null,
     name: 'Test',
     platform: 'googledrive',
     config: '',

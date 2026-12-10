@@ -23,26 +23,21 @@ interface FilePreviewData {
 interface FilePreviewProps {
   folderId: string;
   folderName: string;
-  credentials: {
-    clientId: string;
-    clientSecret: string;
-    refreshToken: string;
-  };
   extensions: string[];
 }
 
-export function FilePreview({ folderId, folderName, credentials, extensions }: FilePreviewProps) {
+export function FilePreview({ folderId, folderName, extensions }: FilePreviewProps) {
   const [previewData, setPreviewData] = useState<FilePreviewData | null>(null);
   const [loading, setLoading] = useState(false);
 
   const fetchFilePreview = useCallback(async () => {
-    if (!credentials?.refreshToken || !folderId) {
+    if (!folderId) {
       return;
     }
 
     setLoading(true);
     try {
-      const data = await sourcesApi.previewGoogleDriveFiles(folderId, credentials, extensions);
+      const data = await sourcesApi.previewGoogleDriveFiles(folderId, extensions);
       setPreviewData(data);
     } catch (error) {
       console.error('Error fetching file preview:', error);
@@ -51,13 +46,13 @@ export function FilePreview({ folderId, folderName, credentials, extensions }: F
     } finally {
       setLoading(false);
     }
-  }, [folderId, credentials, extensions]);
+  }, [folderId, extensions]);
 
   useEffect(() => {
-    if (folderId && credentials?.refreshToken) {
+    if (folderId) {
       fetchFilePreview();
     }
-  }, [folderId, credentials?.refreshToken, extensions, fetchFilePreview]);
+  }, [folderId, extensions, fetchFilePreview]);
 
   const formatFileSize = (bytes: number) => {
     if (bytes === 0) return '0 B';

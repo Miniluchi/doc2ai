@@ -8,25 +8,25 @@ import config from './config/env.js';
 import logger from './config/logger.js';
 import apiRoutes from './routes/index.js';
 import { errorHandler, notFoundHandler, logError } from './middleware/errorHandler.js';
-import { extractUserInfo } from './middleware/auth.js';
+import { verifyOrigin } from './middleware/auth.js';
 import { sanitizeInput } from './middleware/validation.js';
 import monitoringService from './services/monitoringService.js';
 import queueService from './services/queueService.js';
 import fs from 'fs-extra';
 import type { Server } from 'node:http';
+import type { Express } from 'express';
 
 const app = express();
 
 app.set('trust proxy', 1);
 
-async function setupApp(): Promise<typeof app> {
-  logger.info('Starting Doc2AI Backend...');
-
-  await fs.ensureDir(config.storagePath);
-  await fs.ensureDir(config.tempPath);
-  logger.info('Storage directories created');
-
-  app.use(
+/**
+ * The whole HTTP stack, in order: security headers, CORS, rate limit, body
+ * limits, input sanitizing, CSRF origin check, then the routes. Kept free of
+ * side effects so tests run the exact production stack (routes/access.test.ts).
+ */
+export function configureApp(target: Express): Express {
+  target.use(
     helmet({
       crossOriginEmbedderPolicy: false,
       contentSecurityPolicy: {
@@ -40,7 +40,7 @@ async function setupApp(): Promise<typeof app> {
     }),
   );
 
-  app.use(
+  target.use(
     cors({
       origin: config.corsOrigin,
       credentials: true,
@@ -61,33 +61,37 @@ async function setupApp(): Promise<typeof app> {
     legacyHeaders: false,
     skip: (req) => req.originalUrl.startsWith('/api/events'),
   });
-  app.use('/api/', limiter);
+  target.use('/api/', limiter);
 
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  target.use(express.json({ limit: '10mb' }));
+  target.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-  app.use(sanitizeInput);
-  app.use(extractUserInfo);
+  target.use(sanitizeInput);
+  target.use(verifyOrigin);
 
-  app.use(pinoHttp({ logger }));
+  target.use(pinoHttp({ logger }));
 
-  app.use('/api', apiRoutes);
+  target.use('/api', apiRoutes);
 
-  app.get('/', (_req: import('express').Request, res: import('express').Response) => {
-    res.json({
-      name: 'Doc2AI Backend',
-      version: '1.0.0',
-      status: 'running',
-      timestamp: new Date().toISOString(),
-      environment: config.nodeEnv,
-      endpoints: { api: '/api', health: '/api/health', docs: '/api' },
-    });
+  target.get('/', (_req: import('express').Request, res: import('express').Response) => {
+    res.json({ name: 'Doc2AI Backend', status: 'running' });
   });
 
-  app.use(logError);
-  app.use(notFoundHandler);
-  app.use(errorHandler);
+  target.use(logError);
+  target.use(notFoundHandler);
+  target.use(errorHandler);
 
+  return target;
+}
+
+async function setupApp(): Promise<typeof app> {
+  logger.info('Starting Doc2AI Backend...');
+
+  await fs.ensureDir(config.storagePath);
+  await fs.ensureDir(config.tempPath);
+  logger.info('Storage directories created');
+
+  configureApp(app);
   return app;
 }
 

@@ -1,22 +1,32 @@
 import getDb from '../config/database.js';
 import { sources, conversionJobs, syncLogs, convertedFiles } from '../db/schema.js';
-import { eq, and, count, gte, desc } from 'drizzle-orm';
-import { encryptCredentials, decryptCredentials } from '../utils/encryption.js';
+import { eq, and, count, gte, desc, inArray } from 'drizzle-orm';
 import { DriveConnectorFactory } from '../integrations/base/driveConnectorFactory.js';
 import ConversionService from './conversionService.js';
 import monitoringService from './monitoringService.js';
+import accountService from './accountService.js';
+import { resolveConnectorConfig } from './connectorConfig.js';
 import eventBus from './eventBus.js';
 import config from '../config/env.js';
 import logger from '../config/logger.js';
+import { validateDestinationPath } from '../utils/configParser.js';
 import type { Source, ParsedSource, SourceConfig, FileInfo } from '../types/domain.js';
 import type DriveConnector from '../integrations/base/driveConnector.js';
 
 const db = getDb();
 
+/** Platforms the API accepts. SharePoint/OneDrive connectors exist but are not operational. */
+export const SUPPORTED_PLATFORMS = ['googledrive'] as const;
+
 interface CreateSourceData {
   name: string;
   platform: string;
   config: SourceConfig;
+}
+
+interface UpdateSourceData {
+  name?: string;
+  config?: SourceConfig;
 }
 
 interface SourceStats {
@@ -37,36 +47,78 @@ interface PreviewResult {
   }>;
 }
 
+/** Raised for input the client must fix — mapped to HTTP 400 by the controller. */
+export class SourceValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SourceValidationError';
+  }
+}
+
+/** What leaves the API: the stored configuration, with credentials never echoed back. */
+function toPublicConfig(rawConfig: string): SourceConfig {
+  const parsed = JSON.parse(rawConfig) as SourceConfig;
+  return { ...parsed, credentials: parsed.credentials ? '***encrypted***' : null };
+}
+
+/**
+ * Keeps only what a client may set on a source. Credentials are not part of it:
+ * the server takes them from the signed-in account, so a client cannot plant
+ * credentials of its own (nor read the owner's back).
+ */
+function sanitizeConfig(input: SourceConfig): SourceConfig {
+  let destination: string;
+  try {
+    destination = validateDestinationPath(input.destination);
+  } catch (error) {
+    throw new SourceValidationError((error as Error).message);
+  }
+
+  return {
+    sourcePath: input.sourcePath ?? 'root',
+    destination,
+    filters: input.filters ?? { extensions: ['.docx', '.pdf', '.doc'], excludePatterns: [] },
+    credentials: null,
+  };
+}
+
 class SourceService {
-  async getAllSources(): Promise<ParsedSource[]> {
+  async getAllSources(ownerId: string): Promise<ParsedSource[]> {
     try {
       const rows = await db.query.sources.findMany({
+        where: eq(sources.ownerId, ownerId),
         with: {
           jobs: { limit: 5, orderBy: [desc(conversionJobs.createdAt)] },
           syncLogs: { limit: 10, orderBy: [desc(syncLogs.createdAt)] },
         },
       });
 
-      return rows.map((source) => {
-        const parsedConfig = JSON.parse(source.config) as SourceConfig;
-        return {
-          ...(source as unknown as Source),
-          config: {
-            ...parsedConfig,
-            credentials: parsedConfig.credentials ? '***encrypted***' : null,
-          },
-        };
-      });
+      return rows.map((source) => ({
+        ...(source as unknown as Source),
+        config: toPublicConfig(source.config),
+      }));
     } catch (error) {
       logger.error({ err: error }, 'Error fetching sources');
       throw new Error('Failed to fetch sources');
     }
   }
 
-  async getSourceById(id: string): Promise<ParsedSource> {
+  /** Raw row of a source owned by `ownerId`; "not found" for anyone else's. */
+  private async findOwnedSource(id: string, ownerId: string): Promise<Source> {
+    const source = await db.query.sources.findFirst({
+      where: and(eq(sources.id, id), eq(sources.ownerId, ownerId)),
+    });
+
+    if (!source) {
+      throw new Error('Source not found');
+    }
+    return source as unknown as Source;
+  }
+
+  async getSourceById(id: string, ownerId: string): Promise<ParsedSource> {
     try {
       const source = await db.query.sources.findFirst({
-        where: eq(sources.id, id),
+        where: and(eq(sources.id, id), eq(sources.ownerId, ownerId)),
         with: {
           jobs: { orderBy: [desc(conversionJobs.createdAt)] },
           syncLogs: { orderBy: [desc(syncLogs.createdAt)] },
@@ -79,7 +131,7 @@ class SourceService {
 
       return {
         ...(source as unknown as Source),
-        config: JSON.parse(source.config) as SourceConfig,
+        config: toPublicConfig(source.config),
       };
     } catch (error) {
       logger.error({ err: error }, 'Error fetching source');
@@ -87,25 +139,27 @@ class SourceService {
     }
   }
 
-  async createSource(sourceData: CreateSourceData): Promise<Source> {
+  async createSource(sourceData: CreateSourceData, ownerId: string): Promise<Source> {
     try {
       const { name, platform, config: sourceConfig } = sourceData;
 
       if (!name || !platform || !sourceConfig) {
-        throw new Error('Missing required fields: name, platform, config');
+        throw new SourceValidationError('Missing required fields: name, platform, config');
       }
 
-      const encryptedConfig: SourceConfig = {
-        ...sourceConfig,
-        credentials: sourceConfig.credentials ? encryptCredentials(sourceConfig.credentials) : null,
-      };
+      if (!(SUPPORTED_PLATFORMS as readonly string[]).includes(platform)) {
+        throw new SourceValidationError(
+          `Unsupported platform. Supported: ${SUPPORTED_PLATFORMS.join(', ')}`,
+        );
+      }
 
       const [source] = await db
         .insert(sources)
         .values({
+          ownerId,
           name,
           platform,
-          config: JSON.stringify(encryptedConfig),
+          config: JSON.stringify(sanitizeConfig(sourceConfig)),
           status: 'active',
         })
         .returning();
@@ -131,29 +185,27 @@ class SourceService {
     }
   }
 
-  async updateSource(id: string, updateData: Partial<CreateSourceData>): Promise<Source> {
+  async updateSource(id: string, ownerId: string, updateData: UpdateSourceData): Promise<Source> {
     try {
-      const existingSource = await this.getSourceById(id);
+      const existingSource = await this.findOwnedSource(id, ownerId);
+      const existingConfig = JSON.parse(existingSource.config) as SourceConfig;
 
-      const updatedConfig = updateData.config
+      // The platform and the credentials of an existing source are not editable.
+      const updatedConfig: SourceConfig = updateData.config
         ? {
-            ...existingSource.config,
-            ...updateData.config,
-            credentials: updateData.config.credentials
-              ? encryptCredentials(updateData.config.credentials)
-              : existingSource.config.credentials,
+            ...sanitizeConfig({ ...existingConfig, ...updateData.config }),
+            credentials: existingConfig.credentials ?? null,
           }
-        : existingSource.config;
+        : existingConfig;
 
       const [source] = await db
         .update(sources)
         .set({
           ...(updateData.name !== undefined && { name: updateData.name }),
-          ...(updateData.platform !== undefined && { platform: updateData.platform }),
           config: JSON.stringify(updatedConfig),
           updatedAt: new Date(),
         })
-        .where(eq(sources.id, id))
+        .where(and(eq(sources.id, id), eq(sources.ownerId, ownerId)))
         .returning();
 
       logger.info(`Source updated: ${source!.name}`);
@@ -165,10 +217,12 @@ class SourceService {
     }
   }
 
-  async deleteSource(id: string): Promise<{ success: boolean }> {
+  async deleteSource(id: string, ownerId: string): Promise<{ success: boolean }> {
     try {
+      await this.findOwnedSource(id, ownerId);
+
       await monitoringService.stopSourceMonitoring(id);
-      await db.delete(sources).where(eq(sources.id, id));
+      await db.delete(sources).where(and(eq(sources.id, id), eq(sources.ownerId, ownerId)));
 
       logger.info(`Source deleted: ${id}`);
       eventBus.emitEvent({ type: 'source.deleted', sourceId: id });
@@ -179,53 +233,15 @@ class SourceService {
     }
   }
 
-  async testCredentials(testData: {
-    platform: string;
-    credentials: Record<string, string>;
-    sourcePath?: string;
-    siteUrl?: string;
-  }): Promise<{ success: boolean; message: string; details?: Record<string, unknown> }> {
-    try {
-      const { platform, credentials, sourcePath, siteUrl } = testData;
-
-      const testConfig: SourceConfig = {
-        credentials,
-        sourcePath: sourcePath ?? '/',
-        ...(siteUrl && { siteUrl }),
-      };
-
-      const connector = DriveConnectorFactory.createConnector(platform, testConfig);
-      const result = await connector.testConnection();
-
-      logger.info(`Credentials test for ${platform}: ${result.success ? 'success' : 'failed'}`);
-      return result;
-    } catch (error) {
-      logger.error({ err: error }, 'Credentials test failed');
-      return {
-        success: false,
-        message: (error as Error).message ?? 'Credentials test failed',
-        details: {
-          platform: testData.platform,
-          error: (error as Error).name ?? 'Unknown error',
-        },
-      };
-    }
-  }
-
   async testConnection(
     id: string,
+    ownerId: string,
   ): Promise<{ success: boolean; message: string; details?: Record<string, unknown> }> {
+    const source = await this.findOwnedSource(id, ownerId);
+
     try {
-      const source = await this.getSourceById(id);
-
-      const decryptedConfig: SourceConfig = {
-        ...source.config,
-        credentials: source.config.credentials
-          ? (decryptCredentials(source.config.credentials as string) as Record<string, string>)
-          : null,
-      };
-
-      const connector = DriveConnectorFactory.createConnector(source.platform, decryptedConfig);
+      const connectorConfig = await resolveConnectorConfig(source);
+      const connector = DriveConnectorFactory.createConnector(source.platform, connectorConfig);
       const result = await connector.testConnection();
 
       await db.insert(syncLogs).values({
@@ -252,8 +268,9 @@ class SourceService {
     }
   }
 
-  async syncSource(id: string): Promise<{ success: boolean; message: string }> {
+  async syncSource(id: string, ownerId: string): Promise<{ success: boolean; message: string }> {
     try {
+      await this.findOwnedSource(id, ownerId);
       await monitoringService.syncSource(id);
       return { success: true, message: 'Sync completed successfully' };
     } catch (error) {
@@ -262,20 +279,28 @@ class SourceService {
     }
   }
 
-  async getSourceStats(): Promise<SourceStats> {
+  async getSourceStats(ownerId: string): Promise<SourceStats> {
     try {
-      const totalRows = await db.select({ total: count() }).from(sources);
+      const ownedIds = (
+        await db.select({ id: sources.id }).from(sources).where(eq(sources.ownerId, ownerId))
+      ).map((row) => row.id);
+
       const activeRows = await db
         .select({ active: count() })
         .from(sources)
-        .where(eq(sources.status, 'active'));
+        .where(and(eq(sources.ownerId, ownerId), eq(sources.status, 'active')));
       const recentRows = await db
         .select({ recent: count() })
         .from(conversionJobs)
-        .where(gte(conversionJobs.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)));
+        .where(
+          and(
+            inArray(conversionJobs.sourceId, ownedIds),
+            gte(conversionJobs.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
+          ),
+        );
 
       return {
-        totalSources: totalRows[0]?.total ?? 0,
+        totalSources: ownedIds.length,
         activeSources: activeRows[0]?.active ?? 0,
         recentJobs: recentRows[0]?.recent ?? 0,
       };
@@ -285,15 +310,13 @@ class SourceService {
     }
   }
 
-  async getGoogleDriveFolders(
-    parentId: string,
-    credentials: Record<string, string>,
-  ): Promise<FileInfo[]> {
+  /** Lists Drive folders with the signed-in owner's own Google token. */
+  async getGoogleDriveFolders(parentId: string, ownerId: string): Promise<FileInfo[]> {
     try {
       logger.info(`Fetching Google Drive folders from parent: ${parentId}`);
 
       const connectorConfig: SourceConfig = {
-        credentials,
+        credentials: { ...(await accountService.getGoogleCredentials(ownerId)) },
         sourcePath: parentId,
         destinations: [],
         filters: { extensions: [], excludePatterns: [] },
@@ -321,7 +344,7 @@ class SourceService {
 
   async previewGoogleDriveFiles(
     folderId: string,
-    credentials: Record<string, string>,
+    ownerId: string,
     allowedExtensions: string[] | Record<string, string> | string,
   ): Promise<PreviewResult> {
     try {
@@ -337,7 +360,7 @@ class SourceService {
       }
 
       const connectorConfig: SourceConfig = {
-        credentials,
+        credentials: { ...(await accountService.getGoogleCredentials(ownerId)) },
         sourcePath: folderId,
         destinations: [],
         filters: { extensions: extensionsArray, excludePatterns: [] },

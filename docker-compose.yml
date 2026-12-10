@@ -4,15 +4,19 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Bound to the loopback interface: Doc2AI runs on the developer's own machine
+    # for that developer only. Published on every interface, the API would be
+    # reachable from the whole local network. The port stays published on
+    # localhost because Google redirects the browser to it after sign-in.
     ports:
-      - "${BACKEND_PORT:-3000}:3000"
+      - "127.0.0.1:${BACKEND_PORT:-3000}:3000"
     dns:
       - 8.8.8.8
       - 8.8.4.4
     environment:
       - TZ=Europe/Paris
       - DATABASE_URL=file:/app/data/dev.db
-      - JWT_SECRET=${JWT_SECRET}
+      - OWNER_EMAIL=${OWNER_EMAIL}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
       - PORT=3000
       - NODE_ENV=${NODE_ENV:-production}
@@ -48,16 +52,13 @@ services:
       args:
         - VITE_API_URL=/api
         - VITE_NODE_ENV=production
-        - VITE_DEFAULT_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
-        - VITE_DEFAULT_GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
-        - VITE_DEFAULT_MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID}
-        - VITE_DEFAULT_MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET}
-        - VITE_DEFAULT_MICROSOFT_TENANT_ID=${MICROSOFT_TENANT_ID}
         - VITE_EXPORT_PATH=${EXPORT_PATH}
         - CONDUCTOR_WORKSPACE_NAME=${CONDUCTOR_WORKSPACE_NAME}
     restart: unless-stopped
+    # Same reason as the backend: the interface, and the API proxied behind it
+    # on /api, answer on this machine only.
     ports:
-      - "${FRONTEND_PORT:-5173}:5173"
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:5173"
     environment:
       - TZ=Europe/Paris
     depends_on:
@@ -88,8 +89,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
+    # Not published at all: only the backend talks to Redis, over doc2ai-network.
     environment:
       - TZ=Europe/Paris
     healthcheck:

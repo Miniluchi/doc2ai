@@ -5,7 +5,6 @@ const router = express.Router();
 const monitoringController = new MonitoringController();
 
 router.get('/status', monitoringController.getStatus.bind(monitoringController));
-router.get('/health', monitoringController.healthCheck.bind(monitoringController));
 router.get('/logs', monitoringController.getLogs.bind(monitoringController));
 router.get(
   '/sources/:sourceId/logs',

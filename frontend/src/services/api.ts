@@ -1,5 +1,6 @@
 import type {
   ApiResponse,
+  SessionAccount,
   ConnectionTestResult,
   ConversionJob,
   ConversionStats,
@@ -12,10 +13,12 @@ import type {
 } from '../types/api';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL;
-console.log('API_BASE_URL: ', API_BASE_URL);
 
 /** Custom event dispatched when Google OAuth token is expired/revoked */
 export const GOOGLE_TOKEN_EXPIRED_EVENT = 'google-auth-expired';
+
+/** Custom event dispatched when the backend no longer recognises the session cookie */
+export const SESSION_EXPIRED_EVENT = 'doc2ai-session-expired';
 
 class ApiError extends Error {
   public status?: number;
@@ -32,27 +35,27 @@ class ApiError extends Error {
 async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
 
-  const defaultOptions: RequestInit = {
+  // The session lives in an HttpOnly cookie the code cannot read: `include` makes
+  // the browser attach it, including in development where the API is on another port.
+  const requestInit: RequestInit = {
+    ...options,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       ...options.headers,
     },
   };
 
-  console.log('fetchApi: Making request to:', url, 'with options:', {
-    ...defaultOptions,
-    ...options,
-  });
-
   try {
-    const response = await fetch(url, { ...defaultOptions, ...options });
-    console.log('fetchApi: Response status:', response.status, response.statusText);
+    const response = await fetch(url, requestInit);
     const data = await response.json();
-    console.log('fetchApi: Response data:', data);
 
     if (!response.ok) {
       if (response.status === 401 && data.code === 'TOKEN_EXPIRED') {
         window.dispatchEvent(new CustomEvent(GOOGLE_TOKEN_EXPIRED_EVENT));
+      }
+      if (response.status === 401 && data.code === 'UNAUTHENTICATED') {
+        window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
       }
 
       throw new ApiError(data.message || 'An error occurred', response.status, data);
@@ -82,13 +85,10 @@ export const sourcesApi = {
   },
 
   create: async (sourceData: CreateSourceRequest): Promise<Source> => {
-    console.log('API: Creating source with data:', sourceData);
-    console.log('API: Making POST request to:', `${API_BASE_URL}/sources`);
     const response = await fetchApi<ApiResponse<Source>>('/sources', {
       method: 'POST',
       body: JSON.stringify(sourceData),
     });
-    console.log('API: Create source response:', response);
     return response.data;
   },
 
@@ -113,22 +113,6 @@ export const sourcesApi = {
     return response.data;
   },
 
-  testCredentials: async (credentialsData: {
-    platform: string;
-    credentials: any;
-    sourcePath?: string;
-    siteUrl?: string;
-  }): Promise<ConnectionTestResult> => {
-    const response = await fetchApi<ApiResponse<ConnectionTestResult>>(
-      `/sources/test-credentials`,
-      {
-        method: 'POST',
-        body: JSON.stringify(credentialsData),
-      },
-    );
-    return response.data;
-  },
-
   sync: async (id: string): Promise<void> => {
     await fetchApi<ApiResponse<{ success: boolean; message: string }>>(`/sources/${id}/sync`, {
       method: 'POST',
@@ -140,30 +124,25 @@ export const sourcesApi = {
     return response.data;
   },
 
-  getGoogleDriveFolders: async (
-    parentId: string,
-    credentials: { clientId: string; clientSecret: string; refreshToken: string },
-  ): Promise<any[]> => {
+  // The Drive is read with the signed-in account's token, held by the backend:
+  // no credential ever transits through the browser.
+  getGoogleDriveFolders: async (parentId: string): Promise<any[]> => {
     const response = await fetchApi<ApiResponse<any[]>>(
       `/sources/google-drive/folders?parent_id=${encodeURIComponent(parentId)}`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ credentials }),
-      },
+      { method: 'POST' },
     );
     return response.data;
   },
 
   previewGoogleDriveFiles: async (
     folderId: string,
-    credentials: { clientId: string; clientSecret: string; refreshToken: string },
     extensions: string[],
   ): Promise<{ totalFiles: number; convertibleFiles: number; files: any[] }> => {
     const response = await fetchApi<
       ApiResponse<{ totalFiles: number; convertibleFiles: number; files: any[] }>
     >('/sources/google-drive/preview-files', {
       method: 'POST',
-      body: JSON.stringify({ folder_id: folderId, credentials, extensions }),
+      body: JSON.stringify({ folder_id: folderId, extensions }),
     });
     return response.data;
   },
@@ -188,19 +167,6 @@ export const conversionsApi = {
 
   getById: async (id: string): Promise<ConversionJob> => {
     const response = await fetchApi<ApiResponse<ConversionJob>>(`/conversions/${id}`);
-    return response.data;
-  },
-
-  create: async (jobData: {
-    sourceId: string;
-    fileName: string;
-    filePath: string;
-    fileSize?: number;
-  }): Promise<ConversionJob> => {
-    const response = await fetchApi<ApiResponse<ConversionJob>>('/conversions', {
-      method: 'POST',
-      body: JSON.stringify(jobData),
-    });
     return response.data;
   },
 
@@ -298,6 +264,31 @@ export const monitoringApi = {
   }> => {
     const response = await fetchApi<ApiResponse<any>>('/monitoring/health');
     return response.data;
+  },
+};
+
+// === Auth API ===
+
+export const authApi = {
+  /** The signed-in account, or null when there is no valid session (a 401 is the normal answer). */
+  getSession: async (): Promise<SessionAccount | null> => {
+    const response = await fetch(`${API_BASE_URL}/auth/session`, { credentials: 'include' });
+    if (response.status === 401) return null;
+    if (!response.ok) {
+      throw new ApiError('Could not check the session', response.status);
+    }
+    const body = (await response.json()) as ApiResponse<SessionAccount>;
+    return body.data;
+  },
+
+  /** URL of Google's consent screen; the backend binds a `state` value to this browser first. */
+  getGoogleAuthUrl: async (): Promise<string> => {
+    const response = await fetchApi<ApiResponse<{ authUrl: string }>>('/auth/google');
+    return response.data.authUrl;
+  },
+
+  logout: async (): Promise<void> => {
+    await fetchApi<ApiResponse<null>>('/auth/logout', { method: 'POST' });
   },
 };
 

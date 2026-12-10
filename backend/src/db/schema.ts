@@ -2,23 +2,74 @@ import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqli
 import { relations } from 'drizzle-orm';
 import { createId } from '@paralleldrive/cuid2';
 
-export const sources = sqliteTable('sources', {
-  id: text('id')
-    .primaryKey()
-    .$defaultFn(() => createId()),
-  name: text('name').notNull(),
-  platform: text('platform').notNull(),
-  config: text('config').notNull(),
-  status: text('status').notNull().default('inactive'),
-  lastSync: integer('lastSync', { mode: 'timestamp_ms' }),
-  createdAt: integer('createdAt', { mode: 'timestamp_ms' })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer('updatedAt', { mode: 'timestamp_ms' })
-    .notNull()
-    .$defaultFn(() => new Date())
-    .$onUpdateFn(() => new Date()),
-});
+/**
+ * Google accounts that have owned this instance. In practice there is one row:
+ * the account declared in OWNER_EMAIL. Its refresh token is stored here, once,
+ * encrypted — sources borrow it at run time instead of keeping their own copy.
+ */
+export const accounts = sqliteTable(
+  'accounts',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => createId()),
+    email: text('email').notNull(),
+    name: text('name'),
+    credentials: text('credentials').notNull(),
+    createdAt: integer('createdAt', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updatedAt', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date())
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => [uniqueIndex('accounts_email_unique').on(table.email)],
+);
+
+/**
+ * Server-side sessions. `id` is the SHA-256 of the token held in the browser
+ * cookie: a copy of the database alone is not enough to impersonate the owner.
+ */
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('accountId')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'cascade' }),
+    createdAt: integer('createdAt', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    expiresAt: integer('expiresAt', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('sessions_expiresAt_idx').on(table.expiresAt)],
+);
+
+export const sources = sqliteTable(
+  'sources',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => createId()),
+    // Nullable only for sources created before 0.2.0; the owner claims them at
+    // their first sign-in (accountService.claimOrphanSources).
+    ownerId: text('ownerId').references(() => accounts.id),
+    name: text('name').notNull(),
+    platform: text('platform').notNull(),
+    config: text('config').notNull(),
+    status: text('status').notNull().default('inactive'),
+    lastSync: integer('lastSync', { mode: 'timestamp_ms' }),
+    createdAt: integer('createdAt', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer('updatedAt', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date())
+      .$onUpdateFn(() => new Date()),
+  },
+  (table) => [index('sources_ownerId_idx').on(table.ownerId)],
+);
 
 export const conversionJobs = sqliteTable(
   'conversion_jobs',
@@ -102,7 +153,23 @@ export const convertedFiles = sqliteTable(
   ],
 );
 
-export const sourcesRelations = relations(sources, ({ many }) => ({
+export const accountsRelations = relations(accounts, ({ many }) => ({
+  sources: many(sources),
+  sessions: many(sessions),
+}));
+
+export const sessionsRelations = relations(sessions, ({ one }) => ({
+  account: one(accounts, {
+    fields: [sessions.accountId],
+    references: [accounts.id],
+  }),
+}));
+
+export const sourcesRelations = relations(sources, ({ one, many }) => ({
+  owner: one(accounts, {
+    fields: [sources.ownerId],
+    references: [accounts.id],
+  }),
   jobs: many(conversionJobs),
   syncLogs: many(syncLogs),
 }));

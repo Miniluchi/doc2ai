@@ -16,17 +16,26 @@ interface JobWithSource extends ConversionJob {
 }
 
 class ConversionService {
+  /**
+   * Methods reachable from the API take `sourceIds`: the sources the requester
+   * owns (services/ownership.ts). A job outside that scope behaves as if it did
+   * not exist.
+   */
   async getAllJobs(
-    page = 1,
-    limit = 20,
-    status: string | null = null,
+    page: number,
+    limit: number,
+    status: string | null,
+    sourceIds: string[],
   ): Promise<{
     jobs: ConversionJob[];
     pagination: { page: number; limit: number; total: number; pages: number };
   }> {
     try {
       const skip = (page - 1) * limit;
-      const whereClause = status !== null ? eq(conversionJobs.status, status) : undefined;
+      const whereClause = and(
+        inArray(conversionJobs.sourceId, sourceIds),
+        status !== null ? eq(conversionJobs.status, status) : undefined,
+      );
 
       const jobs = await db.query.conversionJobs.findMany({
         where: whereClause,
@@ -54,10 +63,14 @@ class ConversionService {
     }
   }
 
-  async getJobById(id: string): Promise<JobWithSource> {
+  /** `sourceIds` is omitted only by internal callers (the job processor itself). */
+  async getJobById(id: string, sourceIds?: string[]): Promise<JobWithSource> {
     try {
       const job = await db.query.conversionJobs.findFirst({
-        where: eq(conversionJobs.id, id),
+        where: and(
+          eq(conversionJobs.id, id),
+          sourceIds !== undefined ? inArray(conversionJobs.sourceId, sourceIds) : undefined,
+        ),
         with: { source: true },
       });
 
@@ -225,7 +238,7 @@ class ConversionService {
     }
   }
 
-  async cancelJob(jobId: string): Promise<ConversionJob> {
+  async cancelJob(jobId: string, sourceIds: string[]): Promise<ConversionJob> {
     try {
       const [job] = await db
         .update(conversionJobs)
@@ -233,6 +246,7 @@ class ConversionService {
         .where(
           and(
             eq(conversionJobs.id, jobId),
+            inArray(conversionJobs.sourceId, sourceIds),
             inArray(conversionJobs.status, ['pending', 'processing']),
           ),
         )
@@ -250,7 +264,7 @@ class ConversionService {
     }
   }
 
-  async getJobStats(): Promise<{
+  async getJobStats(sourceIds: string[]): Promise<{
     byStatus: Record<string, number>;
     recent: number;
   }> {
@@ -258,12 +272,18 @@ class ConversionService {
       const statusCounts = await db
         .select({ status: conversionJobs.status, cnt: count() })
         .from(conversionJobs)
+        .where(inArray(conversionJobs.sourceId, sourceIds))
         .groupBy(conversionJobs.status);
 
       const recentRows = await db
         .select({ recent: count() })
         .from(conversionJobs)
-        .where(gte(conversionJobs.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)));
+        .where(
+          and(
+            inArray(conversionJobs.sourceId, sourceIds),
+            gte(conversionJobs.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
+          ),
+        );
       const recent = recentRows[0]?.recent ?? 0;
 
       return {
@@ -279,7 +299,7 @@ class ConversionService {
     }
   }
 
-  async cleanupCompletedJobs(olderThanDays = 30): Promise<number> {
+  async cleanupCompletedJobs(olderThanDays: number, sourceIds: string[]): Promise<number> {
     try {
       const cutoffDate = new Date();
       cutoffDate.setDate(cutoffDate.getDate() - olderThanDays);
@@ -287,7 +307,11 @@ class ConversionService {
       const deleted = await db
         .delete(conversionJobs)
         .where(
-          and(eq(conversionJobs.status, 'completed'), lt(conversionJobs.completedAt, cutoffDate)),
+          and(
+            inArray(conversionJobs.sourceId, sourceIds),
+            eq(conversionJobs.status, 'completed'),
+            lt(conversionJobs.completedAt, cutoffDate),
+          ),
         )
         .returning({ id: conversionJobs.id });
 

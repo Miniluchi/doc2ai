@@ -17,6 +17,8 @@ export interface SourceConfig {
 
 export interface Source {
   id: string;
+  /** Account that owns the source; null only for sources created before 0.2.0, until claimed. */
+  ownerId: string | null;
   name: string;
   platform: string;
   config: string; // raw JSON string as stored in DB

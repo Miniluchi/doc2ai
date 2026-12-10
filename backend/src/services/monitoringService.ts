@@ -1,11 +1,11 @@
 import getDb from '../config/database.js';
 import { sources, syncLogs, convertedFiles } from '../db/schema.js';
-import { eq, and, desc } from 'drizzle-orm';
+import { eq, and, desc, inArray } from 'drizzle-orm';
 import { DriveConnectorFactory } from '../integrations/base/driveConnectorFactory.js';
 import ConversionService from './conversionService.js';
 import queueService from './queueService.js';
 import eventBus from './eventBus.js';
-import { decryptCredentials } from '../utils/encryption.js';
+import { resolveConnectorConfig } from './connectorConfig.js';
 import { getValidatedDestination } from '../utils/configParser.js';
 import * as cron from 'node-cron';
 import type { ScheduledTask } from 'node-cron';
@@ -37,24 +37,10 @@ class MonitoringService {
     this.cronJob = null;
   }
 
-  private _parseAndDecryptConfig(source: Source): {
-    parsedConfig: SourceConfig;
-    decryptedConfig: SourceConfig;
-  } {
-    const parsedConfig: SourceConfig =
-      typeof source.config === 'string'
-        ? (JSON.parse(source.config) as SourceConfig)
-        : (source.config as unknown as SourceConfig);
-
-    const decryptedConfig: SourceConfig = {
-      ...parsedConfig,
-      credentials: parsedConfig.credentials
-        ? (decryptCredentials(parsedConfig.credentials as string) as
-            string | Record<string, string>)
-        : null,
-    };
-
-    return { parsedConfig, decryptedConfig };
+  private _parseConfig(source: Source): SourceConfig {
+    return typeof source.config === 'string'
+      ? (JSON.parse(source.config) as SourceConfig)
+      : (source.config as unknown as SourceConfig);
   }
 
   async start(): Promise<void> {
@@ -122,8 +108,8 @@ class MonitoringService {
     try {
       logger.info(`Starting monitoring for: ${source.name}`);
 
-      const { decryptedConfig } = this._parseAndDecryptConfig(source);
-      const connector = DriveConnectorFactory.createConnector(source.platform, decryptedConfig);
+      const connectorConfig = await resolveConnectorConfig(source);
+      const connector = DriveConnectorFactory.createConnector(source.platform, connectorConfig);
 
       const connectionTest = await connector.testConnection();
       if (!connectionTest.success) {
@@ -219,14 +205,14 @@ class MonitoringService {
         monitor.source = source as unknown as Source;
       } else {
         logger.info(`Manual sync for source: ${sourceId}`);
-        const { decryptedConfig } = this._parseAndDecryptConfig(source as unknown as Source);
-        connector = DriveConnectorFactory.createConnector(source.platform, decryptedConfig);
+        const connectorConfig = await resolveConnectorConfig(source as unknown as Source);
+        connector = DriveConnectorFactory.createConnector(source.platform, connectorConfig);
         await connector.authenticate();
       }
 
       logger.info(`Syncing source: ${source.name}`);
 
-      const { parsedConfig } = this._parseAndDecryptConfig(source as unknown as Source);
+      const parsedConfig = this._parseConfig(source as unknown as Source);
       const sourcePath = parsedConfig.sourcePath ?? '/';
       const files = await connector.listFiles(sourcePath);
 
@@ -417,10 +403,11 @@ class MonitoringService {
     }
   }
 
-  async getLogs(sourceId: string | null = null, limit = 50): Promise<SyncLog[]> {
+  /** Sync logs of the given sources only — callers pass the sources the requester owns. */
+  async getLogs(sourceIds: string[], limit = 50): Promise<SyncLog[]> {
     try {
       const logs = await db.query.syncLogs.findMany({
-        where: sourceId !== null ? eq(syncLogs.sourceId, sourceId) : undefined,
+        where: inArray(syncLogs.sourceId, sourceIds),
         limit,
         orderBy: [desc(syncLogs.createdAt)],
         with: { source: { columns: { name: true, platform: true } } },
