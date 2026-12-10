@@ -146,8 +146,8 @@ export function SourceCard({ source, onSync, onDelete }: SourceCardProps) {
               {getStatusBadge(source.status)}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm">
-                    <MoreHorizontal className="h-4 w-4" />
+                  <Button variant="ghost" size="sm" aria-label={`Actions for ${source.name}`}>
+                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
