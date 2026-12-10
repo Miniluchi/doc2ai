@@ -12,7 +12,8 @@ export interface Source {
 }
 
 export interface SourceConfig {
-  credentials: any;
+  /** Never returned by the API: credentials stay on the server (null, or masked for old sources). */
+  credentials: string | null;
   sourcePath: string;
   siteUrl?: string; // Pour SharePoint
   destination: string;
@@ -26,7 +27,6 @@ export interface CreateSourceRequest {
   name: string;
   platform: 'sharepoint' | 'googledrive' | 'onedrive';
   config: {
-    credentials: SharePointCredentials | GoogleDriveCredentials;
     sourcePath: string;
     siteUrl?: string;
     destination: string;
@@ -37,16 +37,10 @@ export interface CreateSourceRequest {
   };
 }
 
-export interface SharePointCredentials {
-  clientId: string;
-  clientSecret: string;
-  tenantId: string;
-}
-
-export interface GoogleDriveCredentials {
-  clientId: string;
-  clientSecret: string;
-  refreshToken: string;
+/** The account signed in to this instance, as returned by GET /api/auth/session. */
+export interface SessionAccount {
+  email: string;
+  name: string | null;
 }
 
 export interface ConversionJob {

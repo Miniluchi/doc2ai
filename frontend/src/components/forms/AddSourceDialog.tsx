@@ -32,10 +32,9 @@ import * as z from 'zod';
 import GoogleDriveIconUrl from '../../assets/GoogleDrive.svg';
 import OneDriveIconUrl from '../../assets/OneDrive.svg';
 import SharePointIconUrl from '../../assets/Sharepoint.svg';
-import { useGoogleAuth } from '../../hooks/useGoogleAuth';
+import { useAuth } from '../../hooks/useAuth';
 import { useSourceActions } from '../../hooks/useSources';
 import type { CreateSourceRequest } from '../../types/api';
-import { GoogleAuthButton } from '../auth/GoogleAuthButton';
 import FilePreview from './FilePreview';
 import GoogleDriveFolderPicker from './GoogleDriveFolderPicker';
 
@@ -93,7 +92,7 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
   } | null>(null);
 
   const { createSource } = useSourceActions();
-  const { user: googleUser, error: authError } = useGoogleAuth();
+  const { account } = useAuth();
 
   const form = useForm<SourceFormData>({
     resolver: zodResolver(sourceFormSchema),
@@ -123,10 +122,6 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
   };
 
   const openFolderPicker = () => {
-    if (!googleUser?.refreshToken) {
-      alert('Please connect with Google first');
-      return;
-    }
     setShowFolderPicker(true);
   };
 
@@ -134,26 +129,8 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
     try {
       setIsSubmitting(true);
 
-      if (data.platform === 'googledrive' && !googleUser?.refreshToken) {
-        alert('Please connect with Google first');
-        return;
-      }
-
-      let credentials: any = {};
-      if (data.platform === 'googledrive') {
-        credentials = {
-          clientId: import.meta.env.VITE_DEFAULT_GOOGLE_CLIENT_ID,
-          clientSecret: import.meta.env.VITE_DEFAULT_GOOGLE_CLIENT_SECRET,
-          refreshToken: googleUser?.refreshToken,
-        };
-      } else {
-        credentials = {
-          clientId: import.meta.env.VITE_DEFAULT_MICROSOFT_CLIENT_ID,
-          clientSecret: import.meta.env.VITE_DEFAULT_MICROSOFT_CLIENT_SECRET,
-          tenantId: import.meta.env.VITE_DEFAULT_MICROSOFT_TENANT_ID,
-        };
-      }
-
+      // No credentials in the request: the backend reads the Drive with the
+      // signed-in account's token, which never leaves the server.
       const destination = data.destination.trim();
 
       const extensions = data.extensions
@@ -171,7 +148,6 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
         name: data.name,
         platform: data.platform,
         config: {
-          credentials,
           sourcePath: data.sourcePath,
           ...(data.platform === 'sharepoint' && data.siteUrl && { siteUrl: data.siteUrl }),
           destination,
@@ -314,7 +290,12 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
                 </div>
 
                 {selectedPlatform === 'googledrive' ? (
-                  <GoogleAuthButton />
+                  <div className="flex items-center gap-2 p-3 bg-green-50 border border-green-200 rounded-lg">
+                    <CheckCircle className="h-5 w-5 text-green-600" aria-hidden="true" />
+                    <span className="text-sm text-green-800">
+                      Connected as <span className="font-medium">{account?.email}</span>
+                    </span>
+                  </div>
                 ) : (
                   <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
                     <div className="flex items-center gap-2 mb-2">
@@ -328,17 +309,11 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
                     </p>
                   </div>
                 )}
-
-                {authError && (
-                  <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
-                    {authError}
-                  </div>
-                )}
               </div>
             )}
 
             {/* 3. Folder configuration */}
-            {selectedPlatform && (googleUser?.email || selectedPlatform !== 'googledrive') && (
+            {selectedPlatform && (
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
                   <div className="flex items-center justify-center w-6 h-6 bg-orange-100 text-orange-600 rounded-full text-sm font-semibold">
@@ -373,7 +348,7 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
                                 type="button"
                                 variant="outline"
                                 onClick={openFolderPicker}
-                                disabled={!googleUser?.refreshToken}
+                                aria-label="Choose a Google Drive folder"
                               >
                                 <FolderOpen className="h-4 w-4" />
                               </Button>
@@ -445,31 +420,24 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
                   )}
                 />
 
-                {selectedPlatform === 'googledrive' &&
-                  selectedFolder &&
-                  googleUser?.refreshToken && (
-                    <FilePreview
-                      folderId={selectedFolder.id}
-                      folderName={selectedFolder.name}
-                      credentials={{
-                        clientId: import.meta.env.VITE_DEFAULT_GOOGLE_CLIENT_ID,
-                        clientSecret: import.meta.env.VITE_DEFAULT_GOOGLE_CLIENT_SECRET,
-                        refreshToken: googleUser.refreshToken,
-                      }}
-                      extensions={
-                        form
-                          .watch('extensions')
-                          ?.split(',')
-                          .map((e) => e.trim())
-                          .filter((e) => e.length > 0) || ['.docx', '.pdf', '.doc', '.txt']
-                      }
-                    />
-                  )}
+                {selectedPlatform === 'googledrive' && selectedFolder && (
+                  <FilePreview
+                    folderId={selectedFolder.id}
+                    folderName={selectedFolder.name}
+                    extensions={
+                      form
+                        .watch('extensions')
+                        ?.split(',')
+                        .map((e) => e.trim())
+                        .filter((e) => e.length > 0) || ['.docx', '.pdf', '.doc', '.txt']
+                    }
+                  />
+                )}
               </div>
             )}
 
             {/* 4. Advanced filters (optional) */}
-            {selectedPlatform && (googleUser?.email || selectedPlatform !== 'googledrive') && (
+            {selectedPlatform && (
               <details className="space-y-4">
                 <summary className="flex items-center gap-2 cursor-pointer">
                   <div className="flex items-center justify-center w-6 h-6 bg-gray-100 text-gray-600 rounded-full text-sm font-semibold">
@@ -524,13 +492,7 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
               >
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                disabled={
-                  isSubmitting || (selectedPlatform === 'googledrive' && !googleUser?.email)
-                }
-                className="flex-1"
-              >
+              <Button type="submit" disabled={isSubmitting} className="flex-1">
                 {isSubmitting ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -547,16 +509,11 @@ export function AddSourceDialog({ children, onSourceAdded }: AddSourceDialogProp
           </form>
         </Form>
 
-        {selectedPlatform === 'googledrive' && googleUser?.refreshToken && (
+        {selectedPlatform === 'googledrive' && (
           <GoogleDriveFolderPicker
             isOpen={showFolderPicker}
             onClose={() => setShowFolderPicker(false)}
             onFolderSelect={handleFolderSelect}
-            credentials={{
-              clientId: import.meta.env.VITE_DEFAULT_GOOGLE_CLIENT_ID,
-              clientSecret: import.meta.env.VITE_DEFAULT_GOOGLE_CLIENT_SECRET,
-              refreshToken: googleUser.refreshToken,
-            }}
           />
         )}
       </DialogContent>

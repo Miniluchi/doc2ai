@@ -26,11 +26,6 @@ interface GoogleDriveFolderPickerProps {
   isOpen: boolean;
   onClose: () => void;
   onFolderSelect: (folder: GoogleDriveFolder) => void;
-  credentials: {
-    clientId: string;
-    clientSecret: string;
-    refreshToken: string;
-  };
 }
 
 interface BreadcrumbItem {
@@ -42,7 +37,6 @@ export function GoogleDriveFolderPicker({
   isOpen,
   onClose,
   onFolderSelect,
-  credentials,
 }: GoogleDriveFolderPickerProps) {
   const [folders, setFolders] = useState<GoogleDriveFolder[]>([]);
   const [loading, setLoading] = useState(false);
@@ -51,33 +45,25 @@ export function GoogleDriveFolderPicker({
     { id: 'root', name: 'My Drive' },
   ]);
 
-  const fetchFolders = useCallback(
-    async (folderId: string) => {
-      if (!credentials?.refreshToken) {
-        toast.error('Google Drive credentials missing');
-        return;
-      }
-
-      setLoading(true);
-      try {
-        const folders = await sourcesApi.getGoogleDriveFolders(folderId, credentials);
-        setFolders(folders);
-      } catch (error) {
-        console.error('Error fetching folders:', error);
-        toast.error('Error loading Google Drive folders');
-        setFolders([]);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [credentials],
-  );
+  const fetchFolders = useCallback(async (folderId: string) => {
+    setLoading(true);
+    try {
+      const folders = await sourcesApi.getGoogleDriveFolders(folderId);
+      setFolders(folders);
+    } catch (error) {
+      console.error('Error fetching folders:', error);
+      toast.error('Error loading Google Drive folders');
+      setFolders([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (isOpen && credentials?.refreshToken) {
+    if (isOpen) {
       fetchFolders(currentFolderId);
     }
-  }, [isOpen, currentFolderId, credentials?.refreshToken, fetchFolders]);
+  }, [isOpen, currentFolderId, fetchFolders]);
 
   const handleFolderClick = (folder: GoogleDriveFolder) => {
     setCurrentFolderId(folder.id);

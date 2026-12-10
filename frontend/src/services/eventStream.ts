@@ -16,7 +16,9 @@ let source: EventSource | null = null;
 function openConnection(): void {
   if (source) return;
 
-  source = new EventSource(`${API_BASE_URL}/events`);
+  // withCredentials: the session cookie must reach the API in development too,
+  // where the API runs on another port than the frontend.
+  source = new EventSource(`${API_BASE_URL}/events`, { withCredentials: true });
 
   source.onmessage = (e) => {
     let event: AppEvent;

@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
   ApiError,
   GOOGLE_TOKEN_EXPIRED_EVENT,
+  SESSION_EXPIRED_EVENT,
+  authApi,
   conversionsApi,
   healthApi,
   monitoringApi,
@@ -60,7 +62,6 @@ describe('sourcesApi', () => {
       name: 'X',
       platform: 'googledrive',
       config: {
-        credentials: { clientId: 'a', clientSecret: 'b', refreshToken: 'r' },
         sourcePath: '/',
         destination: 'out',
       },
@@ -84,12 +85,29 @@ describe('sourcesApi', () => {
 
   it('encodes parent_id when fetching Google Drive folders', async () => {
     fetchMock.mockResolvedValueOnce(fakeResponse({ body: { data: [{ id: 'f' }] } }));
-    await sourcesApi.getGoogleDriveFolders('My Folder/Sub', {
-      clientId: 'a',
-      clientSecret: 'b',
-      refreshToken: 'r',
-    });
+    await sourcesApi.getGoogleDriveFolders('My Folder/Sub');
     expect(lastCall().url).toContain(encodeURIComponent('My Folder/Sub'));
+  });
+
+  it('never sends Google credentials from the browser', async () => {
+    fetchMock.mockResolvedValueOnce(fakeResponse({ body: { data: [] } }));
+    await sourcesApi.getGoogleDriveFolders('root');
+    expect(lastCall().init.body).toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce(
+      fakeResponse({ body: { data: { totalFiles: 0, convertibleFiles: 0, files: [] } } }),
+    );
+    await sourcesApi.previewGoogleDriveFiles('folder', ['.docx']);
+    expect(JSON.parse(lastCall().init.body as string)).toEqual({
+      folder_id: 'folder',
+      extensions: ['.docx'],
+    });
+  });
+
+  it('sends the session cookie with every request', async () => {
+    fetchMock.mockResolvedValueOnce(fakeResponse({ body: { data: [] } }));
+    await sourcesApi.getAll();
+    expect(lastCall().init.credentials).toBe('include');
   });
 });
 
@@ -168,6 +186,22 @@ describe('error handling', () => {
     window.removeEventListener(GOOGLE_TOKEN_EXPIRED_EVENT, handler);
   });
 
+  it('dispatches a session-expired event when the backend refuses the session', async () => {
+    fetchMock.mockResolvedValueOnce(
+      fakeResponse({
+        status: 401,
+        body: { message: 'Authentication required', code: 'UNAUTHENTICATED' },
+      }),
+    );
+    const handler = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, handler);
+
+    await expect(sourcesApi.getAll()).rejects.toBeInstanceOf(ApiError);
+    expect(handler).toHaveBeenCalled();
+
+    window.removeEventListener(SESSION_EXPIRED_EVENT, handler);
+  });
+
   it('wraps network failures into an ApiError with status 0', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('network down'));
 
@@ -178,5 +212,29 @@ describe('error handling', () => {
       expect(err).toBeInstanceOf(ApiError);
       expect((err as ApiError).status).toBe(0);
     }
+  });
+});
+
+describe('authApi', () => {
+  it('getSession returns null on 401 (no session) instead of throwing', async () => {
+    fetchMock.mockResolvedValueOnce(
+      fakeResponse({ status: 401, body: { code: 'UNAUTHENTICATED' } }),
+    );
+    expect(await authApi.getSession()).toBeNull();
+    expect(lastCall().init.credentials).toBe('include');
+  });
+
+  it('getSession returns the signed-in account', async () => {
+    fetchMock.mockResolvedValueOnce(
+      fakeResponse({ body: { data: { email: 'owner@example.com', name: 'Owner' } } }),
+    );
+    expect(await authApi.getSession()).toEqual({ email: 'owner@example.com', name: 'Owner' });
+  });
+
+  it('logout POSTs to /auth/logout', async () => {
+    fetchMock.mockResolvedValueOnce(fakeResponse({ body: { success: true } }));
+    await authApi.logout();
+    expect(lastCall().url).toContain('/auth/logout');
+    expect(lastCall().init.method).toBe('POST');
   });
 });
