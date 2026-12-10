@@ -112,13 +112,16 @@ describe('accessibility (axe-core, WCAG 2.1 A/AA)', () => {
 
   it('dashboard with a source, and the source menu open', async () => {
     const user = userEvent.setup();
-    render(<Dashboard />);
+    const { container } = render(<Dashboard />);
     expect(await screen.findByText('Team documentation')).toBeInTheDocument();
     expect(await wcagViolations()).toEqual([]);
 
     await user.click(screen.getByRole('button', { name: 'Actions for Team documentation' }));
     expect(await screen.findByRole('menu')).toBeInTheDocument();
     expect(await wcagViolations()).toEqual([]);
+    // jsdom has no layout, so axe cannot tell that the page behind an open menu still holds
+    // focusable buttons (aria-hidden-focus). Check directly that the menu does not hide it.
+    expect(container).not.toHaveAttribute('aria-hidden');
   });
 
   it('add-source dialog, after submitting it empty', async () => {
