@@ -217,11 +217,11 @@ Seule exception, `EXPORT_PATH` : le chemin affiché dans l'interface est fixé �
 construction du frontend. Après l'avoir modifié, reconstruisez : `docker compose up -d --build`.
 
 **Repartir de zéro (⚠️ efface les données)**
-Voir la section 7.
+Voir la section 6.
 
 ---
 
-## 7. Arrêt et désinstallation
+## 6. Arrêt et désinstallation
 
 ### Arrêter (en conservant les données)
 
@@ -256,6 +256,53 @@ docker compose down -v --rmi local
 ```
 
 Enfin, supprimez le dossier du projet cloné/extrait si vous n'en avez plus besoin.
+
+---
+
+## Annexe — Stack technique et choix des technologies
+
+Doc2AI est un outil mono-utilisateur installé sur le poste d'un développeur. Ce contexte
+guide la plupart des choix ci-dessous : un seul prérequis pour l'installation (Docker),
+aucun serveur à administrer, et le moins de pièces mobiles possible.
+
+### Langage
+
+| Technologie | Rôle | Pourquoi ce choix |
+|---|---|---|
+| **TypeScript** | Backend et frontend | Un seul langage des deux côtés. Le typage statique signale à la compilation les incohérences entre l'API et l'interface (formes des réponses, champs manquants), que JavaScript seul ne détecte qu'à l'exécution. |
+
+### Backend
+
+| Technologie | Rôle | Pourquoi ce choix |
+|---|---|---|
+| **Bun 1.x** | Environnement d'exécution, gestionnaire de paquets, exécuteur de tests | Exécute TypeScript sans étape de transpilation séparée et remplace à lui seul Node.js, npm et Jest. Le backend est passé de Node.js à Bun en #21. Image Docker officielle légère (`oven/bun:1-alpine`). |
+| **Express 4** | Serveur HTTP, API REST `/api` | Écosystème de middlewares éprouvés dont dépend la sécurité de l'API : `helmet`, `cors`, `express-rate-limit`, `pino-http`. |
+| **SQLite** (`bun:sqlite`) | Base de données | Un seul utilisateur par instance : aucune concurrence d'écriture à gérer. La base est un fichier, sans serveur à installer ; la sauvegarder revient à copier ce fichier. PostgreSQL aurait ajouté un service à administrer sans besoin correspondant. |
+| **Drizzle ORM** | Accès aux données, migrations | Requêtes typées et paramétrées (pas de SQL construit par concaténation), migrations SQL versionnées et lisibles dans `backend/drizzle/`. A remplacé Prisma en #21 : plus léger, sans moteur binaire, et compatible avec `bun:sqlite`. |
+| **Redis + Bull** | File des conversions | Les conversions s'exécutent en arrière-plan, avec réessais, sans bloquer l'API. Redis n'est joignable que depuis le réseau Docker interne. |
+| **mammoth**, **pdf-parse** | Conversion DOCX et PDF vers Markdown | Bibliothèques spécialisées et maintenues. Les Google Docs sont exportés au format DOCX par l'API Google, puis suivent le même chemin que les fichiers Word. |
+| **API Google Drive v3** (via `axios`) | Lecture des dossiers et des fichiers | Appels REST directs avec OAuth 2.0, en lecture seule (`drive.readonly`), plutôt que le SDK `googleapis` complet, beaucoup plus volumineux pour les quelques appels utilisés. |
+| **pino** | Journalisation | JSON structuré, exploitable par un outil d'analyse ; masquage natif des champs sensibles (cookie de session, jetons OAuth). |
+
+### Frontend
+
+| Technologie | Rôle | Pourquoi ce choix |
+|---|---|---|
+| **React 19** | Interface | Composants fonctionnels et hooks ; la logique d'accès aux données est isolée dans des hooks (`useSources`, `useAuth`…), ce qui la rend testable séparément. |
+| **Vite 7** | Serveur de développement et build | Rechargement à chaud en développement, build statique optimisé pour la production. |
+| **Tailwind CSS 4 + shadcn/ui (Radix UI)** | Composants et styles | Les composants Radix gèrent la navigation au clavier, le focus dans les fenêtres modales et les attributs ARIA : l'accessibilité repose sur une bibliothèque largement auditée plutôt que sur une réimplémentation maison. |
+| **react-hook-form + Zod** | Formulaires | Chaque formulaire décrit ses règles dans un schéma ; les erreurs sont rattachées aux champs concernés. Le serveur revalide ce qui touche à la sécurité, comme le dossier de destination. |
+| **nginx** | Service des fichiers du frontend | Sert l'application compilée et relaie `/api` vers le backend : le navigateur ne s'adresse qu'à une seule origine. |
+
+### Exploitation et qualité
+
+| Technologie | Rôle | Pourquoi ce choix |
+|---|---|---|
+| **Docker Compose** | Déploiement | Seul prérequis pour l'utilisateur. Les ports sont publiés sur `127.0.0.1` uniquement, avec un contrôle de santé par conteneur. |
+| **Uptime Kuma** (profil `monitoring`, optionnel) | Supervision | Interroge `/api/monitoring/health` et alerte en cas de panne ou d'état dégradé (voir [SUPERVISION.md](SUPERVISION.md)). |
+| **GitHub Actions** | Intégration continue | Formatage, lint, tests et build du frontend et du backend sur chaque pull request. |
+| **Dependabot** | Mises à jour des dépendances | Surveille chaque semaine les paquets Bun, les images Docker et les actions GitHub, et signale les vulnérabilités connues. |
+| **ESLint, Prettier, `bun test`, Vitest** | Qualité du code | Mêmes commandes en local et en CI. |
 
 ---
 

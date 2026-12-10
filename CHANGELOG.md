@@ -5,12 +5,12 @@ Toutes les modifications notables de Doc2AI sont consignées dans ce fichier.
 Le format s'appuie sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et le projet suit le [versionnage sémantique](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [0.2.0] — 2026-12-10
 
 Version de sécurité : l'API devient inaccessible sans authentification. **Changement
 non rétrocompatible** pour la configuration : voir la section « Passer de 0.1.x à
 0.2.0 » du [manuel de mise à jour](docs/MANUEL_MISE_A_JOUR.md). Modèle de sécurité
-complet : [docs/SECURITE.md](docs/SECURITE.md).
+complet : [docs/SECURITE.md](docs/SECURITE.md). Correctifs livrés par #65 et #66.
 
 ### Sécurité
 
@@ -49,6 +49,13 @@ complet : [docs/SECURITE.md](docs/SECURITE.md).
   le Drive.
 - **Validation côté serveur du dossier de destination** (`..`, chemin absolu), qui
   n'était contrôlé que dans le formulaire.
+- **Dépendance `drizzle-orm` vulnérable** (CVE-2026-39356, gravité élevée : échappement
+  incorrect des identifiants SQL), signalée par Dependabot. Mise à jour en 0.45.4. (#66)
+
+### Ajouté
+
+- Annexe « Stack technique et choix des technologies » dans le manuel de déploiement :
+  rôle de chaque technologie et raison de son choix.
 
 ### Supprimé
 
@@ -66,6 +73,7 @@ complet : [docs/SECURITE.md](docs/SECURITE.md).
 - La documentation indiquait `openssl rand -base64 32` pour `ENCRYPTION_KEY`, qui produit
   44 caractères alors que le backend en exige exactement 32. Remplacé par
   `openssl rand -hex 16`.
+- Manuel de déploiement : numérotation des sections corrigée (il manquait la section 6).
 
 ## [0.1.2] — 2026-08-05
 
@@ -180,6 +188,7 @@ Première version publiée.
 - Seul **Google Drive** est opérationnel. Le support SharePoint / OneDrive est
   présent dans la configuration mais non fonctionnel.
 
+[0.2.0]: https://github.com/Miniluchi/doc2ai/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/Miniluchi/doc2ai/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/Miniluchi/doc2ai/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Miniluchi/doc2ai/releases/tag/v0.1.0
