@@ -4,10 +4,9 @@
 if [ -n "$CONDUCTOR_PORT" ]; then
   export FRONTEND_PORT=$((CONDUCTOR_PORT))
   export BACKEND_PORT=$((CONDUCTOR_PORT + 1))
-  export REDIS_PORT=$((CONDUCTOR_PORT + 2))
   export CORS_ORIGIN="http://localhost:${FRONTEND_PORT}"
   export GOOGLE_REDIRECT_URI="http://localhost:${BACKEND_PORT}/api/auth/google/callback"
-  echo "Using Conductor ports: backend=$BACKEND_PORT, frontend=$FRONTEND_PORT, redis=$REDIS_PORT"
+  echo "Using Conductor ports: backend=$BACKEND_PORT, frontend=$FRONTEND_PORT"
 fi
 
 docker compose down
