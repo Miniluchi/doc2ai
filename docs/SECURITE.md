@@ -115,6 +115,45 @@ Dans un déploiement normal, un seul compte existe. Le filtre n'en est pas moins
 si `OWNER_EMAIL` change, les sources de l'ancien compte, qui lisent **son** Drive avec
 **son** jeton, restent inaccessibles au nouveau.
 
+### Évolution : la connexion quand SharePoint et OneDrive seront disponibles
+
+Aujourd'hui, la connexion Google sert à deux choses à la fois :
+
+- **authentifier** le propriétaire : prouver que la personne devant l'écran est bien
+  `OWNER_EMAIL` ;
+- **autoriser** l'accès à son Drive : le jeton d'actualisation obtenu au passage est
+  rangé sur le compte (`accounts.credentials`), et les sources l'empruntent.
+
+Tant que Google Drive est la seule plateforme opérationnelle, ce couplage évite un
+second parcours de connexion et tout mot de passe à stocker. Il ne tiendra plus avec
+SharePoint et OneDrive : un utilisateur qui n'a que OneDrive ne doit pas avoir besoin
+d'un compte Google pour ouvrir sa propre instance. L'évolution prévue sépare les deux
+rôles.
+
+1. **Se connecter à l'instance** avec Google ou Microsoft (OpenID Connect). Le
+   propriétaire est reconnu par le couple *fournisseur + identifiant immuable du compte*
+   (`sub` chez Google ; `oid` et `tid` chez Microsoft), enregistré lors de sa première
+   connexion. `OWNER_EMAIL` ne sert qu'à cette première reconnaissance.
+2. **Connecter ses comptes cloud** depuis une session déjà ouverte. Une table de
+   connexions (fournisseur, compte externe, jeton chiffré) remplace la colonne
+   `accounts.credentials`, et chaque source désigne la connexion qu'elle utilise.
+   Un propriétaire connecté avec Google peut ainsi ajouter un OneDrive, et inversement.
+
+Deux règles de sécurité encadrent cette évolution :
+
+- **Ne jamais reconnaître le propriétaire à sa seule adresse e-mail chez Microsoft.**
+  Dans Microsoft Entra ID, l'adresse transmise dans le jeton est un attribut modifiable
+  par l'administrateur du tenant et n'est pas garantie vérifiée : quiconque crée son
+  propre tenant peut y inscrire l'adresse d'un autre (attaque dite *nOAuth*, 2023).
+  L'identifiant du compte (`oid` + `tid`), lui, ne peut pas être choisi.
+- **Ne jamais lier deux comptes parce qu'ils ont la même adresse.** Un second
+  fournisseur se lie uniquement depuis une session déjà ouverte par le propriétaire.
+
+Le reste du modèle ne change pas : session côté serveur, refus par défaut, contrôle de
+l'origine et filtrage par propriétaire ne dépendent pas du fournisseur. La migration
+rattache la connexion Google existante et ses sources au propriétaire, sans action de
+l'utilisateur.
+
 ---
 
 ## 3. Mesures, par risque de l'OWASP Top 10 (2025)

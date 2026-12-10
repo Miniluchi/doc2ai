@@ -2,7 +2,7 @@
 
 Automatically convert documents from Google Drive and SharePoint to Markdown, with continuous change monitoring.
 
-> **Note (v0.1.0)** &mdash; only **Google Drive** is functional in this release. SharePoint / OneDrive support is configured but not yet operational.
+> **Note** &mdash; only **Google Drive** is functional so far. SharePoint / OneDrive support is configured but not yet operational.
 
 ## Prerequisites
 
@@ -19,7 +19,7 @@ cp .env.example .env
 Open `.env` and fill in your credentials:
 
 - **Google Drive** &mdash; `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (create them in the [Google Cloud Console](https://console.cloud.google.com/apis/credentials))
-- **SharePoint / OneDrive** &mdash; `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, and `MICROSOFT_TENANT_ID` (register an app in the [Azure portal](https://portal.azure.com/#blade/Microsoft_AAD_RegisteredApps/ApplicationsListBlade)) &mdash; *not operational in v0.1.0, can be left blank*
+- **SharePoint / OneDrive** &mdash; `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, and `MICROSOFT_TENANT_ID` (register an app in the [Azure portal](https://portal.azure.com/#blade/Microsoft_AAD_RegisteredApps/ApplicationsListBlade)) &mdash; *not operational yet, can be left blank*
 - **Owner** &mdash; `OWNER_EMAIL`: the Google account allowed to sign in. Doc2AI is single-user: each developer runs their own instance.
 - **Security** &mdash; generate the 32-character `ENCRYPTION_KEY`:
   ```bash
@@ -40,7 +40,7 @@ Go to **http://localhost:5173** in your browser.
 
 From there you can:
 
-1. Sign in with the Google account set in `OWNER_EMAIL` (SharePoint / OneDrive coming in a later release)
+1. Sign in with the Google account set in `OWNER_EMAIL` (signing in with a Microsoft account will come with SharePoint / OneDrive; see [docs/SECURITE.md](docs/SECURITE.md))
 2. Choose which folders to monitor and where to export the Markdown files
 3. Let the monitoring service automatically detect changes and convert new documents
 
