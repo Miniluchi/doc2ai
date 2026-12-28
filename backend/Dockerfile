@@ -1,6 +1,6 @@
 # ── Build stage ──────────────────────────────────────────────────────────────
 # Bun version: keep in sync with /.bun-version (used by the CI).
-FROM oven/bun:1.4.5-alpine AS builder
+FROM oven/bun:1.5.0-alpine AS builder
 
 WORKDIR /app
 
@@ -18,7 +18,7 @@ COPY drizzle ./drizzle/
 RUN bun run build
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
-FROM oven/bun:1.4.5-alpine
+FROM oven/bun:1.5.0-alpine
 
 WORKDIR /app
 
